@@ -11,7 +11,7 @@ from picow_home_lib import cfg_manager, cmd_processor, led, usb_console, wlan
 
 log = logging.getLogger(__name__)
 
-config_file = 'sample.ini'
+config_file = 'config.ini'
 
 tasks = {}
 
@@ -28,7 +28,7 @@ async def system():
     loop.set_exception_handler(except_handler)
 
     # read the configuration file
-    cfg_manager.config_manager(config_file)
+    cfg_manager.read_config(config_file)
 
     try:
         # start the LED blinking

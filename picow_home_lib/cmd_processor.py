@@ -1,3 +1,4 @@
+import asyncio
 import re
 
 # each subsystem will supply a possible class reference and a list of commands
@@ -15,7 +16,7 @@ def reg_cmds(subsystem, commands):
     for p,f,h in commands:
         cmd_list.append((subsystem, p, f, h))
 
-def process(command, get_history):
+async def process(command, get_history):
     response = ''
     if command.startswith('hist'):
         for n,h in get_history():
@@ -27,10 +28,20 @@ def process(command, get_history):
         m = re.match(p, command)
         if m is None:
             continue
-        if s is None:
-            return f(*m.groups())
+        # micropython does not directly support iscoprocessorfunction()
+        # micropython treats async functions as a variation of a generator
+        # command functions shouldn't be a generator, so we can use this
+        # function class to identify functions that need to be called with await
+        coroutinefunction = f.__class__.__name__ == 'generator'
+
+        # if function is part of a class we need to include the "self"
+        params = (s,)+m.groups() if s else m.groups()
+
+        if coroutinefunction:
+            return await f(*params)
         else:
-            return f(s, *m.groups())
+            return f(*params)
+
     if command.startswith('help'):
         response += 'help                           describe available commands\n'
         response += 'history                        list of previous commands\n'

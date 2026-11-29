@@ -8,6 +8,7 @@ log = logging.getLogger(__name__)
 
 config_file = None
 config = configparser.ConfigParser()
+config.optionxform = str
 config_version = 1      # incremented with every change to in memory config data
 config_modified = False # set when in memory config data has changed, cleared when written back to file
 
@@ -17,7 +18,7 @@ _waiting_tasks = []     # list of events waiting on a config update
 _waitlist_lock = asyncio.Lock()
 
 # called by tasks waiting for a configuration change
-async def notify_on_change(version, event):
+async def notify_on_change(version):
     if config_version > version:    # config may have been updated between then and now
         return
     event = asyncio.Event()         # if not, create an event to wait on
@@ -27,9 +28,12 @@ async def notify_on_change(version, event):
 
 # release waiting tasks
 async def _notify():
+    global config_version
+    config_version += 1
     async with _waitlist_lock:
-        event = _waiting_tasks.pop()
-        event.set()
+        while len(_waiting_tasks) != 0:
+            event = _waiting_tasks.pop()
+            event.set()
 
 def read_config(name):
     global config_file
@@ -51,7 +55,7 @@ async def _set(*args):
     response = ''
     if config.has_section(section):
         config.set(section, option, value)
-        _notify()
+        await _notify()
     else:
         response = f'Unknown section {section}'
     return response

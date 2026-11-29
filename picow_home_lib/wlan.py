@@ -14,51 +14,58 @@ network_up = asyncio.Event()
 async def wifi_manager():
     global wlan, ssid
     cmd_processor.reg_cmds(None, cmd_list)
+    log.debug('setting hostname')
     network.hostname(cfg_manager.config.get('SYSTEM', 'hostname', fallback='home_lib_default'))
 
+    log.debug('getting network.WLAN')
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     ssid = None
 
-    # if interface is connecting or up we need to disconnect first
-    while wlan.status() > network.STAT_IDLE:
-        log.info('wlan startup - interface is busy - disconnecting')
-        wlan.disconnect()
-        await asyncio.sleep(1)
-        if wlan.status() > network.STAT_IDLE:
-            log.info('wlan startup - interface still busy - disconnecting')
-            wlan.connect('','')
-            await asyncio.sleep(1)
-
-    log.debug(f'wifi status = {wlan.status()}')
-
     while True:
+        # if interface is connecting or up we need to disconnect first
+        log.debug('checking config for known aps')
+        while wlan.status() > network.STAT_IDLE:
+            log.info('wlan startup - interface is busy - disconnecting')
+            wlan.disconnect()
+            await asyncio.sleep(1)
+            if wlan.status() > network.STAT_IDLE:
+                log.info('wlan startup - interface still busy - disconnecting')
+                wlan.connect('','')
+                await asyncio.sleep(1)
 
-        # from the configuration get the list of APs that we have passwords for
-        version = cfg_manager.config_version
-        try:
-            known_access_points = cfg_manager.config.options('WIFI')
-        except configparser.NoSectionError:
-            known_access_points = []
-        if len(known_access_points) == 0:
-            await cfg_manager.notify_on_change(version)
-            continue
+        # find an access point that have a password for
+        log.debug('searching for known APs')
+        while True:
 
-        # in the list of available APs are there any that we know about
-        for ssid in scan_ap(info=False):
+            # from the configuration get the list of APs that we have passwords for
+            version = cfg_manager.config_version
             try:
-                password = known_access_points[ssid]
-                break
-            except KeyError:
-                pass
-        else:
-            log.debug('no suitable AP found')
-            await asyncio.sleep(10)
-            continue
+                known_access_points = cfg_manager.config.options('WIFI')
+            except configparser.NoSectionError:
+                known_access_points = []
 
-        log.info(f'selected {ssid} for AP')
+            # if the list is empty wait for configuration update and try again
+            if len(known_access_points) == 0:
+                await cfg_manager.notify_on_change(version)
+                continue
+
+            # scan the available access points and see if there are any that
+            # we know the password for
+            log.debug('scanning available access points')
+            for ssid in scan_ap(info=False):
+                if ssid in known_access_points:
+                    break
+            else:
+                log.debug('no suitable AP found')
+                await asyncio.sleep(10)
+                continue
+
+            password = cfg_manager.config['WIFI'][ssid]
+            break
 
         # connect to the selected AP
+        log.info(f'Connecting to {ssid}')
         wlan.connect(ssid, password)
 
         # monitor wifi connection status
@@ -71,37 +78,38 @@ async def wifi_manager():
             if   cs is NOT_CONNECTED:
                 if status == network.STAT_GOT_IP:
                     network_up.set()
-                    log.info('wifi connected')
+                    log.info('Network up')
                     cs = CONNECTED
                 elif status < network.STAT_IDLE:
-                    log.info('wifi connect failed')
+                    log.info(f'Connection attempt to {ssid} failed')
                     break
                 else:
-                    log.info('wifi connecting')
+                    log.debug('wifi connecting')
                     cs = CONNECTING
             elif cs is CONNECTING:
                 if status == network.STAT_GOT_IP:
                     network_up.set()
-                    log.info('wifi connected')
+                    log.info('Network up')
                     cs = CONNECTED
                 elif status < network.STAT_IDLE:
-                    log.info('wifi connect failed')
+                    log.info(f'Connection attempt to {ssid} failed')
                     break
             elif cs is CONNECTED:
                 if status < network.STAT_IDLE:
                     network_up.clear()
-                    log.info('AP disconnected')
+                    log.info('Connection to {ssid} lost')
+                    log.info('Network down')
                     break
                 elif status < network.STAT_GOT_IP:
                     network_up.clear()
-                    log.info('wifi reconnecting')
+                    log.info(f'Reconnecting to {ssid}')
                     cs = CONNECTING
-        await asyncio.sleep(1)
+            await asyncio.sleep(1)
 
 
 # generate a list of APs sorted by rssi
 def scan_ap(info=True, *args):
-    ap_list = wlan.scan()
+    ap_list = wlan.scan() # TODO the will block for seconds, so we need to perform in a sepatate thread
     # eliminate unnamed APs and weaker duplicates
     ap_rssi = {}
     for ap in ap_list:
@@ -124,7 +132,7 @@ def scan_ap(info=True, *args):
 
 def status(*args):
     if ssid is None:
-        return 'use "config set wifi.<ssid> <password>" to set up WIFI'
+        return 'use "config set WIFI <ssid> <password>" to set up WIFI'
     status = wlan.status()
     if status == network.STAT_IDLE:
         return 'no wifi connection attempt has been made'
@@ -146,7 +154,7 @@ def status(*args):
         for b in mac:
             amac.append(f'{b:02x}')
         mac = ':'.join(amac)
-        return f'wifi connected to {ssid}\n rssi: {rssi}\n ip:   {addr4}\n mac:  {mac}'
+        return f'WIFI connected to {ssid}\n rssi: {rssi}\n ip:   {addr4}\n mac:  {mac}'
 
 def help(*args):
     response = []
