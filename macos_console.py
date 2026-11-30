@@ -4,8 +4,7 @@ import sys
 import termios
 import tty
 
-from picow_home_lib import cmd_processor
-from picow_home_lib import line_edit
+from picow_home_lib import cmd_processor, line_processor
 
 async def console_task():
     fd = sys.stdin.fileno()
@@ -24,21 +23,12 @@ async def console_task():
 
         writer = asyncio.StreamWriter(transport, protocol, None, loop)
 
-        le = line_edit.line_edit(reader, writer, eof_key='\x04')
-        while True:
-            command = await le.get_line()
-            if command == '':   # indication of EOF
-                break
-            command = command.strip()
-            if command:
-                response = cmd_processor.process(command, le.get_history)
-                if response:
-                    writer.write(response.encode()+b'\n')
-                    await writer.drain()
+        await line_processor.process(reader, writer, eof_key='\x04')
+
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
 
-    raise asyncio.CancelledError
+#   raise asyncio.CancelledError
 
 if __name__ == '__main__':
     asyncio.run(console_task())
