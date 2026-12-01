@@ -9,10 +9,15 @@ log = logging.getLogger(__name__)
 
 wlan = None
 ssid = None
+ip = None
+
+# The assertion of these events correspond to a change in the network state
+# Each event is cleared at some point before the other is set
 network_up = asyncio.Event()
+network_down = asyncio.Event()
 
 async def wifi_manager():
-    global wlan, ssid
+    global wlan, ssid, ip
     cmd_processor.reg_cmds(None, cmd_list)
     log.debug('setting hostname')
     network.hostname(cfg_manager.config.get('SYSTEM', 'hostname', fallback='home_lib_default'))
@@ -67,6 +72,7 @@ async def wifi_manager():
         # connect to the selected AP
         log.info(f'Connecting to {ssid}')
         wlan.connect(ssid, password)
+        network_down.clear()
 
         # monitor wifi connection status
         NOT_CONNECTED = 0
@@ -77,6 +83,7 @@ async def wifi_manager():
             status = wlan.status()
             if   cs is NOT_CONNECTED:
                 if status == network.STAT_GOT_IP:
+                    ip,_ = wlan.ipconfig('addr4')
                     network_up.set()
                     log.info('Network up')
                     cs = CONNECTED
@@ -88,23 +95,29 @@ async def wifi_manager():
                     cs = CONNECTING
             elif cs is CONNECTING:
                 if status == network.STAT_GOT_IP:
+                    ip,_ = wlan.ipconfig('addr4')
                     network_up.set()
                     log.info('Network up')
                     cs = CONNECTED
                 elif status < network.STAT_IDLE:
                     log.info(f'Connection attempt to {ssid} failed')
+                    cs = NOT_CONNECTED
                     break
             elif cs is CONNECTED:
                 if status < network.STAT_IDLE:
                     network_up.clear()
                     log.info('Connection to {ssid} lost')
                     log.info('Network down')
+                    cs = NOT_CONNECTED
                     break
                 elif status < network.STAT_GOT_IP:
                     network_up.clear()
                     log.info(f'Reconnecting to {ssid}')
                     cs = CONNECTING
             await asyncio.sleep(1)
+
+        # mark network down
+        network_down.set()
 
 
 # generate a list of APs sorted by rssi

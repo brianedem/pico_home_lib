@@ -1,6 +1,5 @@
-import asyncio
-
 from picow_home_lib import cfg_manager, cmd_processor
+
 
 async def process(reader, writer, return_key='\n', eof_key='', prompt='>'):
 
@@ -25,9 +24,9 @@ async def process(reader, writer, return_key='\n', eof_key='', prompt='>'):
         # collect up keystrokes to get command
         command = ''
         command_index = 0
-        history_index = len(history)
+        history_index = len(history)-1
         while True:
-            # look for special key sequences
+            # look for special key sequences, specifically, ESC [ A-D and ESC [ 3 ~
             sequence = ''
             while True:
                 key = await reader.read(1)
@@ -36,15 +35,20 @@ async def process(reader, writer, return_key='\n', eof_key='', prompt='>'):
                 if isinstance(key, bytes):
                     key = key.decode()
                 sequence += key
-                if len(sequence) == 1:
-                    if key == '\033':         # looking for leading ESC
-                        continue
-                if len(sequence) == 2:
-                    if key == '[':          # ESC followed by [
-                        continue
-                if len(sequence) > 2:       # start checking for sequence end charactor
-                    if not (ord('@') <= ord(key) <= ord('~')):   # type: ignore
-                        continue
+
+                # leading ESC?
+                if sequence == '\033':
+                    continue
+
+                # ESC followed by [ ?
+                if sequence == '\033[':
+                    continue
+
+                # in ESC sequence - look for sequence end charactor
+                if len(sequence) > 2 and not (ord('@') <= ord(key) <= ord('~')):
+                    continue
+
+                # no special processing
                 break
 
             # user requesting disconnect?
