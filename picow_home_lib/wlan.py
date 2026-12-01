@@ -167,16 +167,19 @@ def status(*args):
         for b in mac:
             amac.append(f'{b:02x}')
         mac = ':'.join(amac)
-        return f'WIFI connected to {ssid}\n rssi: {rssi}\n ip:   {addr4}\n mac:  {mac}'
+        response  = f'WIFI connected to {ssid}\n'
+        response += f'rssi: {rssi}\n'
+        response += f'ip:   {addr4}\n'
+        response += f'mac:  {mac}\n'
+        return response
 
 def help(*args):
-    response = []
-    response.append('Available commands:')
-    response.append(' wifi status - reports current wifi status')
-    response.append(' wifi scan - report available wifi access points and the signal strengths')
-    response.append('Use "config set wifi.<ssid> <password> to set up wifi access')
-    response.append('Use "config set hostname" to specify the device network name')
-    return '\n'.join(response)
+    response  = 'Available commands:\n'
+    response += ' wifi status - reports current wifi status\n'
+    response += ' wifi scan - report available wifi access points and the signal strengths\n'
+    response += 'Use "config set wifi.<ssid> <password> to set up wifi access\n'
+    response += 'Use "config set hostname" to specify the device network name\n'
+    return response
 cmd_list = (
     (r'wifi status', status,
         'wifi status                report current wifi status'),
