@@ -148,12 +148,12 @@ async def process(reader, writer, return_key='\n', eof_key='', prompt='>'):
         # are they asking for history?
         if command.startswith('hist'):
             for n,h in enumerate(history[:-1], history_start):
-                writer.write(f'{n} {h}\n'.encode())
+                writer.write(f'{n} {h}\r\n'.encode())
             await writer.drain()
             continue
 
         # call cmd_processor
         response = await cmd_processor.process(command, None)
         if response:
-            writer.write(response.encode())
+            writer.write(response.replace('\n', '\r\n').encode())
             await writer.drain()

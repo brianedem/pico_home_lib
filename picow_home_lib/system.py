@@ -5,7 +5,7 @@ import asyncio
 import logging
 #import platform
 
-from picow_home_lib import cfg_manager, cmd_processor, led, usb_console, wlan
+from picow_home_lib import async_telnet, cfg_manager, cmd_processor, led, usb_console, wlan
 #import time
 #import timekeeper as tk
 
@@ -48,6 +48,7 @@ async def system():
         # set up bluetooth
 
         # set up telnet
+        tasks[asyncio.create_task(async_telnet.telnet_manager())] = 'telnet_manager'
 
         ## Classes
 
