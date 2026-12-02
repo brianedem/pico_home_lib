@@ -1,12 +1,15 @@
 import logging
 
+from picow_home_lib import cmd_processor
+
 _memory_buffer = []
 
 class MemoryLogHandler(logging.Handler):
     def __init__(self, size=100):
         super().__init__()
         self.buffer_size = size
-        # TODO - add console commands for managing log buffer
+
+        cmd_processor.reg_cmds(None, cmd_list)
 
     def emit(self, record):
         msg = self.format(record)
@@ -15,4 +18,9 @@ class MemoryLogHandler(logging.Handler):
             _memory_buffer.pop(0)
 
 def get_logs():
-    return _memory_buffer
+    return '\n'.join(_memory_buffer) + '\n'
+
+cmd_list = (
+    (r'log show', get_logs,
+        'log show                       display logs'),
+)
