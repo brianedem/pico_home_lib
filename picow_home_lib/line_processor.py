@@ -1,3 +1,5 @@
+import re
+
 from picow_home_lib import cfg_manager, cmd_processor
 
 
@@ -142,6 +144,22 @@ async def process(reader, writer, return_key='\n', eof_key='', prompt='>'):
                 # search failed
                 writer.write(f'no such event: {event}\n'.encode())
                 writer.drain()
+                command = None
+                continue
+
+        # asking for a specific command from history?
+        if result := re.match(r'!(\d+)', command):
+            try:
+                # MicroPython doesn't support re.fullmatch()
+                if result.end() != len(command):
+                    assert ValueError
+                entry = int(result.group(1))
+                if not history_start <= entry < history_start+len(history[:-1]):
+                    assert ValueError
+                command = history[entry-history_start]
+            except ValueError:
+                writer.write(f'no such event: {command[1:]}\r\n'.encode())
+                await writer.drain()
                 command = None
                 continue
 
