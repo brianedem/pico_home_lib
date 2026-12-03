@@ -5,7 +5,7 @@ import asyncio
 import logging
 #import platform
 
-from picow_home_lib import async_telnet, cfg_manager, cmd_processor, led, usb_console, wlan
+from picow_home_lib import async_telnet, cfg_manager, cmd_processor, led, log_mem, usb_console, wlan
 #import time
 #import timekeeper as tk
 
@@ -24,6 +24,8 @@ def except_handler(loop, context):
         log.error(f'task exception: "unknown task" threw: {ex}')
 
 async def system():
+    log_mem.config_logging()
+
     loop = asyncio.get_event_loop()
     loop.set_exception_handler(except_handler)
 
