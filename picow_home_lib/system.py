@@ -5,7 +5,15 @@ import asyncio
 import logging
 #import platform
 
-from picow_home_lib import async_telnet, cfg_manager, cmd_processor, led, log_mem, usb_console, wlan
+from picow_home_lib import (
+    async_telnet,
+    ble_console,
+    cfg_manager,
+    led,
+    log_mem,
+    usb_console,
+    wlan,
+)
 #import time
 #import timekeeper as tk
 
@@ -48,6 +56,7 @@ async def system():
         # set timezone
 
         # set up bluetooth
+        tasks[asyncio.create_task(ble_console.ble_console())] = 'ble_console'
 
         # set up telnet
         tasks[asyncio.create_task(async_telnet.telnet_manager())] = 'telnet_manager'

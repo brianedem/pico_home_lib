@@ -1,9 +1,13 @@
 import asyncio
+import logging
+import re
 
 import aioble
 import bluetooth
 
-from picow_home_lib import cmd_processor
+from picow_home_lib import cfg_manager, cmd_processor
+
+log = logging.getLogger(__name__)
 
 # Standard Nordic UART Service (NUS) UUIDs
 _UART_SERVICE_UUID = bluetooth.UUID("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
@@ -16,54 +20,105 @@ rx_char = aioble.Characteristic(uart_service, _UART_RX_CHAR_UUID, write=True, wr
 tx_char = aioble.Characteristic(uart_service, _UART_TX_CHAR_UUID, read=True, notify=True)
 aioble.register_services(uart_service)
 
-class _history:
-    def __init__(self):
-        self.history = []
-        self.start = 1
-    def add_command(self, command):
-        self.history.append(command)
-        if len(self.history) > 30:
-            self.history.pop()
-            self.start += 1
-    def get_history(self):
-        return enumerate(self.history, start=self.start)
-
 async def rx_task(connection):
     """Handles incoming serial messages from the connected phone/PC."""
-    cmd_history = _history()
+    history = ['']
+    history_start = 1
+    command = None
     while connection.is_connected():
+        if command:
+            history.insert(-1, command)
+            if len(history) > 30:
+                history.pop(0)
+                history_start += 1
         try:
             # Wait for the central device to write to the RX characteristic
             await rx_char.written()
-
             command = rx_char.read().decode("utf-8").strip()
-            if command:
-                cmd_history.add_command(command)
-                response = cmd_processor.process(command, cmd_history.get_history)
-                if response:
-                    tx_char.notify(connection, response.encode('utf-8'))
+
+            # insert the command into the output
+            tx_char.notify(connection, f'> {command}\n')    # TODO add config changed indication
+
+            # no command?
+            if command == '':
+                continue
+
+            # bang commands
+            if command.startswith('!'):
+                # repeat previous command
+                if command.startswith('!!'):
+                    command = history[-2]+command[2:]
+
+                # search for a previous command?
+                elif command.startswith('!?'):
+                    event = command[2:]
+                    for cmd in reversed(history):
+                        if event in cmd:
+                            command = cmd
+                            break
+                    else:
+                        # search failed
+                        tx_char.notify(connection, f'no such event: {event}\n')
+                        command = None
+                        continue
+
+                # asking for a specific command from history?
+                elif result := re.match(r'!(\d+)', command):
+                    try:
+                        # MicroPython does not support re.fullmatch
+                        if result.end() != len(command):
+                            assert ValueError
+                        entry = int(result.group(1))
+                        if not history_start <= entry < history_start+len(history[:-1]):
+                            assert ValueError
+                        command = history[entry-history_start]
+                    except ValueError:
+                        tx_char.notify(connection, f'no such event: {command[1:]}\n')
+                        command = None
+                        continue
+                else:
+                    tx_char.notify(connection, f'event not found: {command[1:]}\n')
+                    command = None
+                    continue
+
+                # display the recalled command
+                tx_char.notify(connection, command+'\n')
+
+            # are they asking for history?
+            if command.startswith('hist'):
+                for n,h in enumerate(history[:-1], history_start):
+                    tx_char.notify(connection, f'{n} {h}\n')
+                continue
+
+            # call cmd_processor
+            response = await cmd_processor.process(command, None)
+            if response:
+                # BLE has a message size limitation - send a line at a time
+                for line in response.splitlines(keepends=True):
+                    tx_char.notify(connection, line.encode('utf-8'))
 
         except asyncio.CancelledError:
             break
         except Exception as e:
-            print("RX Error:", e)
+            log.warning(f"RX Error: {e}")
     
-async def ble_console(name):
+async def ble_console():
     """Advertises the BLE console and manages connections."""
     while True:
-        print("Advertising BLE UART Console...")
+        log.debug("Advertising BLE UART Console...")
         async with await aioble.advertise(
             250_000, # 250ms interval
-            name=name,
+            name=cfg_manager.config.get('SYSTEM', 'hostname', fallback='home_lib_default'),
             services=[_UART_SERVICE_UUID],
         ) as connection:
-            print("Connected to:", connection.device)
+            log.info(f"Connected to: {connection.device}")
 
             t_rx = asyncio.create_task(rx_task(connection))
             await connection.disconnected()
             t_rx.cancel()
 
-            print("Disconnected.")
+            log.info("Disconnected.")
 
 if __name__ == '__main__':
-    asyncio.run(ble_console('ble_console'))
+    cfg_manager.read_config('config.ini')
+    asyncio.run(ble_console())
