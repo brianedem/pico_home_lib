@@ -91,7 +91,7 @@ async def rx_task(connection):
                 continue
 
             # call cmd_processor
-            response = await cmd_processor.process(command, None)
+            response = await cmd_processor.process(command)
             if response:
                 # BLE has a message size limitation - send a line at a time
                 for line in response.splitlines(keepends=True):

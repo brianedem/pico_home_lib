@@ -16,14 +16,8 @@ def reg_cmds(subsystem, commands):
     for p,f,h in commands:
         cmd_list.append((subsystem, p, f, h))
 
-async def process(command, get_history):
+async def process(command):
     response = ''
-    if command.startswith('hist'):
-        for n,h in get_history():
-            response += f'{n}  {h}\n'
-
-        return response
-
     for s,p,f,_ in cmd_list:
         m = re.match(p, command)
         if m is None:

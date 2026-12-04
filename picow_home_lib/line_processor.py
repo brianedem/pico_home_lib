@@ -171,7 +171,7 @@ async def process(reader, writer, return_key='\n', eof_key='', prompt='>'):
             continue
 
         # call cmd_processor
-        response = await cmd_processor.process(command, None)
+        response = await cmd_processor.process(command)
         if response:
             writer.write(response.replace('\n', '\r\n').encode())
             await writer.drain()
