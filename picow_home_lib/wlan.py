@@ -136,10 +136,10 @@ def scan_ap(info=True, *args):
     # sort by AP signal strength and find the strongest AP in our list
     ap_sorted = sorted(ap_rssi, key=ap_rssi.get, reverse=True)
     if info:
-        result = []
+        result = ''
         for ap in ap_sorted:
-            result.append(f'{ap_rssi[ap]:4} {ap}')
-        return '\n'.join(result)
+            result += f'{ap_rssi[ap]:4} {ap}\n'
+        return result
     else:
         return ap_sorted
 
