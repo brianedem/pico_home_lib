@@ -1,8 +1,9 @@
-import sys
-from micropython import const
 import re
-from io import StringIO
+import sys
 from collections import namedtuple
+from io import StringIO
+
+from micropython import const
 
 _path = sys.path
 sys.path = ()
@@ -32,22 +33,30 @@ finally:
 
 class _timezone:
     st_name = 'UTC'
-    st_offset = 0
-    dst_offset = None
 
+tz_start = _timezone()
+tz_end = _timezone()
+
+# timezone 'filesystem' for looking up POSIX specification from filepath
 timezones = {
-    'GMT': "GMT+0:00:00",
-    'PT': "PST8PDT,M3.2.0,M11.1.0/3",
-    'US/Eastern':  "EST5EDT,M3.2.0,M11.1.0/3",
-    'US/Central':  "CST6CDT,M3.2.0,M11.1.0/3",
-    'US/Mountain': "MST7MDT,M3.2.0,M11.1.0/3",
-    'US/Pacific':  "PST8PDT,M3.2.0,M11.1.0/3",
-    'US/Hawaii':   "HAST10",
+    'UTC': "UTC0",
+    'Europe/Berlin':    "CET-1CEST,M3.5.0,M10.5.0/3",
+    'Europe/London':    "GMT0BST,M3.5.0/1,M10.5.0",
+    'US/Eastern':       "EST5EDT,M3.2.0,M11.1.0/3",
+    'US/Central':       "CST6CDT,M3.2.0,M11.1.0/3",
+    'US/Mountain':      "MST7MDT,M3.2.0,M11.1.0/3",
+    'US/Pacific':       "PST8PDT,M3.2.0,M11.1.0/3",
+    'US/Alaska':        "AKST9AKDT,M3.2.0,M11.1.0",
+    'US/Hawaii':        "HST10",
 }
 
 tzname = ('UTC', None)
+timezone = 0
+altzone = 0
+daylight = 0
 
 # helper function for tzset()
+# +-hh[:mm[:ss]]
 def _time_offset(groups):
     hours = 0
     minutes = 0
@@ -66,58 +75,116 @@ def _time_offset(groups):
     else:
         return total_seconds
 
-def tzset(tz: str | None) -> str:
-    global tzname
-    response = ''
+# function to convert a string to an int and return zero for anything else
+def _str2int(string):
+    return int(string) if isinstance(string, str) else 0
+
+# in the official Python time library tzset() uses os.environ['TZ']
+# the MicroPython os library does not include an environ list, so we pass the
+# timezone string directly to the tzset function
+# All documentation for the POSIX format is wrong in that it implies that the
+# start and end rules can only be applied if the dst offset is present - i.e.
+#   PST8PDT7,M3.2.0,M11.1.0/3
+# Testing of the Python library indicates that start/end rules can be used
+# even if there is no dst offset specified
+#   PST8PDT,M3.2.0,M11.1.0/3
+# General format should be:
+#   std offset [dst [offset] [,start[/time], end[/time]]]]
+def tzset(tz: str | None):
+    global tzname, timezone, altzone, daylight
+
+    # set up UTC as the default
+    tzname = ('UTC', None)
+    timezone = 0
+    altzone = 0
+    daylight = 0
+
+    # daylight savings is optional, set up default values
+    dst_info = None
+    dst_enter = None
+    dst_exit = None
+
+    tz = tz.strip()
+
+    # if passed a filepath convert to a POSIX TZ string
     if not tz:
-        return 'no timezone specified - default to UTC'
-    if tz in timezones:
+        return
+    if tz.startswith(':'):      # : is the indicator for a 'filepath'
+        if tz[1:] in timezones:
+            tz = timezones[tz]
+        else:
+            return              # unknown filepath
+    elif tz in timezones:       # still could be a filepath
         tz = timezones[tz]
+
+    # parse the POSIX string - start with the 'std offset' part
+    st_info = re.match(r'([a-zA-Z]+|<[+-a-zA-Z0-9]+>)(([+-]?)(\d+)(:(\d\d)(:(\d\d))?)?)', tz)
+    if st_info is None:
+        return  # parse error
+
+    tz = tz[st_info.end():]     # skip over the parsed part
+    if tz:                      # dst is optional
+        # pattern for 'dst [offset]'
+        dst_info = re.match(r'([a-zA-Z]+|<[+-a-zA-Z0-9]+>)(([+-]?)(\d+)(:(\d\d)(:(\d\d))?)?)?', tz)
+        if dst_info is None:
+            return              # parse error
+
+        tz = tz[dst_info.end():]
+        if tz:                  # dst start/end rules are optional
+            # pattern for ', start[/time]' and ', end[/time]'
+            parse_dst_change = re.compile(r',M(\d+)\.(\d)\.(\d)(/(\d+)(:(\d\d)(:(\d\d))?)?)?')
+
+            dst_enter = parse_dst_change.match(tz)
+            if dst_enter is None:
+                return          # parse error
+            
+            tz = tz[dst_enter.end():]
+            if len(tz)==0:
+                return          # parse error - start/stop rules are a pair
+
+            dst_exit = parse_dst_change.match(tz)
+            if dst_exit is None:
+                return          # parse error
+
+            tz = tz[dst_exit.end():]
+            if len(tz)!=0:
+                return          # parse error - there is residual text
+
+    # process the parsed results
+    st_name = st_info.group(1).strip('<>')
+    timezone = _time_offset(st_info.groups()[2:])
+
+    if dst_info:
+        daylight = 1
+        # set the daylight standard time name and optional westerly offset
+        tzname = (st_name, dst_info.group(1).strip('<>'))
+        if dst_info.group(2):   # dst offset is optional
+            altzone = _time_offset(dst_info.groups()[2:])
+        else:
+            altzone = timezone - (60*60)    # default is one hour east
+
+        if dst_enter:
+            tz_start.month = _str2int(dst_enter.group(1))
+            tz_start.week = _str2int(dst_enter.group(2))
+            tz_start.day = _str2int(dst_enter.group(3))
+            if dst_enter.group(4):
+                tz_start.time = _time_offset(('+',)+dst_enter.groups()[4:])
+            else:
+                tz_start.time = (2*60*60)    #   02:00:00
+
+            tz_end.month = _str2int(dst_exit.group(1))
+            tz_end.week = _str2int(dst_exit.group(2))
+            tz_end.day = _str2int(dst_exit.group(3))
+            if dst_enter.group(4):
+                tz_end.time = _time_offset(('+',)+dst_exit.groups()[4:])
+            else:
+                tz_end.time = (2*60*60)      #   02:00:00
+
     else:
-        return f'unknown timezone {tz}'
-    # parse tz to determine next dst change
-    # use try/except to detect failed match rather than checking for None response
-    try:
-        parse_tz_info = re.compile(r'([a-zA-Z]+|<[+-a-zA-Z0-9]+>)(([+-]?)(\d+)(:(\d\d)(:(\d\d))?)?)?')
-        parse_dst_change = re.compile(r',M(\d+)\.(\d)\.(\d)(/(\d+)(:(\d\d)(:(\d\d))?)?)?')
-        st_info = parse_tz_info.match(tz)
-        end = st_info.end()         # type: ignore
-        dst_info = parse_tz_info.match(tz[end:])
-        end += dst_info.end()       # type: ignore
-        dst_enter = parse_dst_change.match(tz[end:])
-        end += dst_enter.end()      # type: ignore
-        dst_exit = parse_dst_change.match(tz[end:])
-    except:
-        response = 'error while parsing timezone information - defaulting to UTC'
-        tzname = ('UTC', None)
-        _timezone.st_offset = 0
-        _timezone.dst_offset = None
-        return response
+        tzname = (st_name, st_name)
+        altzone = timezone
 
-    st_name = st_info.group(1).strip('<>')          # type: ignore
-    _timezone.st_offset = _time_offset(st_info.groups()[2:])# type: ignore
-
-    dst_name = dst_info.group(1).strip('<>')# type: ignore
-    if dst_info.group(2):
-        _timezone.dst_offset = _time_offset(dst_info.groups()[2:])
-    else:
-        _timezone.dst_offset = _timezone.st_offset - (60*60)
-
-    tzname = (st_name, dst_name)
-
-    _timezone.start_month = int(dst_enter.group(1))
-    _timezone.start_week = int(dst_enter.group(2))
-    _timezone.start_day = int(dst_enter.group(3))
-    _timezone.start_time = _time_offset(('+',)+dst_enter.groups()[4:])
-
-    _timezone.end_month = int(dst_exit.group(1))
-    _timezone.end_week = int(dst_exit.group(2))
-    _timezone.end_day = int(dst_exit.group(3))
-    _timezone.end_time = _time_offset(('+',)+dst_exit.groups()[4:])
-
-    return response
-
-
+# values used by strftime()
 _TS_YEAR = const(0)
 _TS_MON = const(1)
 _TS_MDAY = const(2)
@@ -195,26 +262,26 @@ def strftime(datefmt, ts):
     return val
 
 # helper function for localtime()
-def _find_offset(year, month, week, dow, time_offset):
-    # log.debug(f'{year}, {month}, {week}, {dow}, {time_offset}')
-    if week == 5:
-        month += 1
-    weekday,yearday = gmtime(mktime((year,month,1,0,0,0,0,0,0)))[6:8]
+def _find_offset(year, tz):
+    # log.debug(f'{year}, {tz.month}, {tz.week}, {tz.dow}, {tz.time_offset}')
+    if tz.week == 5:
+        tz.month += 1
+    weekday,yearday = gmtime(mktime((year,tz.month,1,0,0,0,0,0,0)))[6:8]
     # log.debug(f'gmtime returns {weekday}, {yearday}')
     # in the timezone specification the day of the week starts with Sunday=0
     # while gmtime() starts the week with Monday=0
     weekday = (weekday + 1) % 7
     # log.debug(f'weekday is adjusted to {weekday}')
     # adjust for dow offset
-    yearday += (dow - weekday + 7) % 7
+    yearday += (tz.dow - weekday + 7) % 7
     # log.debug(f'yearday was adjusted by weekday/dow to {yearday}')
     # adjust for week offset
-    if week == 5:
+    if tz.week == 5:
         yearday -= 7
     else:
-        yearday += (week-1) * 7
+        yearday += (tz.week-1) * 7
     # log.debug(f'yearday was adjusted by week to {yearday}')
-    return yearday*24*60*60 + time_offset
+    return yearday*24*60*60 + tz.time_offset
 
 struct_time = namedtuple('struct_time', ['tm_year', 'tm_mon', 'tm_mday',
                                          'tm_hour', 'tm_min', 'tm_sec',
@@ -225,20 +292,20 @@ def localtime(seconds=None):
         seconds = time()
 
     # if dst is not in use then we just use the standard time timezone offset
-    lst_seconds = seconds - _timezone.st_offset
-    if _timezone.dst_offset is None:
+    lst_seconds = seconds - timezone
+    if daylight == 0:
         return struct_time(*gmtime(lst_seconds)[0:8], False)
 
     # determine the local day of year for DST enter/exit
-    year,_,_,_,_,_,_,yearday = gmtime(lst_seconds)[0:8]
-    dst_start = _find_offset(year, _timezone.start_month, _timezone.start_week, _timezone.start_day, _timezone.start_time)
-    dst_end = _find_offset(year, _timezone.end_month, _timezone.end_week, _timezone.end_day, _timezone.end_time)
+    year,_,_,_,_,_,_,_ = gmtime(lst_seconds)[0:8]
+    dst_start = _find_offset(year, tz_start)
+    dst_end = _find_offset(year, tz_end)
     # log.debug(f'{dst_start=}, {dst_end=}')
 
     # dst for the northern hemisphere
-    dst_seconds = seconds - _timezone.dst_offset
+    dst_seconds = seconds - altzone
     isdst = False
-    if _timezone.start_month < _timezone.end_month:
+    if dst_start < dst_end:
         seconds_into_year = lst_seconds - mktime((year,1,1,0,0,0,0,0,0))
         if seconds_into_year < dst_start:
             isdst = False
