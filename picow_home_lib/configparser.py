@@ -63,6 +63,8 @@ class ParsingError(Exception):
     def __init__(self, source, details=None):
         super().__init__(f"Source contains parsing errors: '{source}'")
 
+_UNSET = object()
+
 class ConfigParser:
     def __init__ (self):
         self._sections = {}
@@ -135,19 +137,19 @@ class ConfigParser:
             else:
                 raise ParsingError(source)
 
-    def get(self, section, option, fallback=None):
+    def get(self, section, option, fallback=_UNSET):
         try:
             d = self._sections[section]
         except NoSectionError:
-            if fallback:
-                return fallback
-            else:
+            if fallback is _UNSET:
                 raise
+            else:
+                return fallback
         option = self.optionxform(option)
         try:
             value = d[option]
         except KeyError:
-            if fallback is None:
+            if fallback is _UNSET:
                 raise NoOptionError(option, section)
             return fallback
         return value
