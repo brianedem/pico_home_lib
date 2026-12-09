@@ -11,6 +11,7 @@ from picow_home_lib import (
     cfg_manager,
     led,
     log_mem,
+    timekeeper,
     usb_console,
     wlan,
 )
@@ -44,22 +45,23 @@ async def system():
         # start the LED blinking
         led.set_mode(led.Mode.BLINK, 1.0)
 
-        # set up USB console
+        # start USB console
         tasks[asyncio.create_task(usb_console.console_task())] = 'usb_console'
 
-        # apply configuration options to logging
-        # TODO - network logging
+        # start bluetooth
+        tasks[asyncio.create_task(ble_console.ble_console())] = 'ble_console'
 
-        # start up the WIFI management
+        # start WIFI management
         tasks[asyncio.create_task(wlan.wifi_manager())] = 'wifi_manager'
 
-        # set timezone
-
-        # set up bluetooth
-        tasks[asyncio.create_task(ble_console.ble_console())] = 'ble_console'
+        # start time synchronization
+        tasks[asyncio.create_task(timekeeper.timesyncd())] = 'time syncronization'
 
         # set up telnet
         tasks[asyncio.create_task(async_telnet.telnet_manager())] = 'telnet_manager'
+
+        # apply configuration options to logging
+        # TODO - network logging
 
         ## Classes
 
