@@ -40,15 +40,35 @@ import logging
 log = logging.getLogger(__name__)
 
 class NoSectionError(Exception):
-    def __init__(self, section, details=None):
-        super().__init__(f"No section: '{section}'")
+    def __init__(self, section):
+        super().__init__(f'No section: {section!r}')
 
 class DuplicateSectionError(Exception):
-    def __init__(self, section, details=None):
-        super().__init__(f"Section '{section}' already exists")
+    def __init__(self, section, source=None, lineno=None):
+        msg = [repr(section), " already exists"]
+        if source is not None:
+            message = ["While reading from ", repr(source)]
+            if lineno is not None:
+                message.append(f' [line {lineno:2d}]')
+            message.append(": section ")
+            message.extend(msg)
+            msg = message
+        else:
+            msg.insert(0, "Section ")
+        super().__init__("".join(msg))
 
 class DuplicateOptionError(Exception):
-    def __init__(self, section, option, details=None):
+    def __init__(self, section, option, source=None, lineno=None):
+        msg = [repr(option), " in section ", repr(section), " already exists"]
+        if source is not None:
+            message = ["While reading from ", repr(source)]
+            if lineno is not None:
+                message.append(f" [line {lineno:2d}]")
+            message.append(": option ")
+            message.extend(msg)
+            msg = message
+        else:
+            msg.insert(0, "Option ")
         super().__init__(f"Option '{option}' in section '{section}' already exists")
 
 class NoOptionError(Exception):
@@ -56,12 +76,12 @@ class NoOptionError(Exception):
         super().__init__(f"No option {option!r} in section: {section!r}")
 
 class MissingSectionHeaderError(Exception):
-    def __init__(self, filename, lineno, line, details=None):
-        super().__init__(f"File contains no section headers.\nfile: '{filename}', line {lineno}\n'{line}'")
+    def __init__(self, filename, lineno, line):
+        super().__init__(f"File contains no section headers.\nfile: {filename!r}, line {lineno:d}\n{line!r}")
 
 class ParsingError(Exception):
-    def __init__(self, source, details=None):
-        super().__init__(f"Source contains parsing errors: '{source}'")
+    def __init__(self, source, lineno):
+        super().__init__(f"Source contains parsing errors: {source!r}, line {lineno}")
 
 _UNSET = object()
 
@@ -93,12 +113,15 @@ class ConfigParser:
         except KeyError:
             raise NoSectionError(section) from None
         return list(opts.keys())
-                
+
+    # simplified to work within the limitations of the simplified
+    # re library in MicroPython
+    _SECT_TMPL = r"\[(.+)\]"
+    _OPT_TMPL = r'([^=]+)(=)\s*(.*)'
+    SECTCRE = re.compile(_SECT_TMPL)
+    OPTCRE = re.compile(_OPT_TMPL)
+
     def read_file(self, f, source=None):
-        # section pattern
-        sp = re.compile(r'\[(\w+)\]')
-        # object pattern
-        op = re.compile(r'([0-9a-zA-Z_.]+)\s*=\s*(.*)')
         # comment pattern
         cp = re.compile(r'[#;]')
 
@@ -113,15 +136,15 @@ class ConfigParser:
         for line_no, line in enumerate(f, start=1):
             line = line.strip()
 
-            if m := sp.match(line):     # section match
-                section = m.group(1)
+            if mo := self.SECTCRE.match(line):     # section match
+                section = mo.group(1)
                 self.add_section(section)
                 self.outline.append((_SECTION,section))
 
-            elif m := op.match(line):   # unquoted option value assignment
+            elif mo := self.OPTCRE.match(line):   # unquoted option value assignment
                 if section is None:
                     raise MissingSectionHeaderError(source, line_no, line)
-                option, value = m.groups()
+                option, _, value = mo.groups()
                 if option in self._sections[section]:
                     raise DuplicateOptionError(section, option)
 
@@ -135,7 +158,7 @@ class ConfigParser:
                 self.outline.append((_COMMENT,''))
 
             else:
-                raise ParsingError(source)
+                raise ParsingError(source, line_no)
 
     def get(self, section, option, fallback=_UNSET):
         try:

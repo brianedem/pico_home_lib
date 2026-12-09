@@ -44,7 +44,7 @@ def read_config(name):
         log.error(f'Config file {config_file} could not be found')
     else:
         try:
-            config.read_file(cf)
+            config.read_file(cf, name)
         except ValueError:
             log.warning(f'Config file {config_file} format error')
         cf.close()
@@ -107,7 +107,7 @@ cmd_list = (
         'config save                    save the current configuration to disk'),
     (r'config del (\w+) (\w+)',_delete,
         'config del <section> <option>  remove option from the configuration'),
-    (r'config set (\w+) (\w+) (\w+)',_set,
+    (r'config set (\w+) (\w+) (\S+)',_set,
         'config set <section> <option> <value>     set the option value'),
     (r'config section (add|remove) (\w+)', _section,
         'config section add|remove <section>       add or remove a section'),
