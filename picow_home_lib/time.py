@@ -166,7 +166,7 @@ def tzset(tz: str | None):
         if dst_enter:
             tz_start.month = _str2int(dst_enter.group(1))
             tz_start.week = _str2int(dst_enter.group(2))
-            tz_start.day = _str2int(dst_enter.group(3))
+            tz_start.dow = _str2int(dst_enter.group(3))
             if dst_enter.group(4):
                 tz_start.time = _time_offset(('+',)+dst_enter.groups()[4:])
             else:
@@ -174,7 +174,7 @@ def tzset(tz: str | None):
 
             tz_end.month = _str2int(dst_exit.group(1))
             tz_end.week = _str2int(dst_exit.group(2))
-            tz_end.day = _str2int(dst_exit.group(3))
+            tz_end.dow = _str2int(dst_exit.group(3))
             if dst_enter.group(4):
                 tz_end.time = _time_offset(('+',)+dst_exit.groups()[4:])
             else:
@@ -281,7 +281,7 @@ def _find_offset(year, tz):
     else:
         yearday += (tz.week-1) * 7
     # log.debug(f'yearday was adjusted by week to {yearday}')
-    return yearday*24*60*60 + tz.time_offset
+    return yearday*24*60*60 + tz.time
 
 struct_time = namedtuple('struct_time', ['tm_year', 'tm_mon', 'tm_mday',
                                          'tm_hour', 'tm_min', 'tm_sec',
