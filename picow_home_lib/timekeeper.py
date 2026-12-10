@@ -58,9 +58,7 @@ async def timezone_monitor():
                 print(f'setting timezone: {tz}')
                 time.tzset(tz)
 
-        print('awaiting config change')
         await cfg_manager.notify_on_change(version)
-        print('config changed')
 
 last_timesync = None
 async def timesyncd():
