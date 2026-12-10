@@ -51,19 +51,22 @@ def read_config(name):
 
 # routines for command processor commands
 async def _set(*args):
+    global config_modified
     section, option, value = args
     response = ''
     if config.has_section(section):
         config.set(section, option, value)
+        config_modified = True
         await _notify()
     else:
         response = f'Unknown section {section}'
     return response
 
 def show():
-    return config.dump()
+    return config.dump() + ('**Modified**\n' if config_modified else '')
 
 def save():
+    global config_modified
     temp_file = 'config_tmp.ini'
     try:
         with open(temp_file, 'w') as cfd:
@@ -74,18 +77,22 @@ def save():
         os.rename(temp_file, config_file)
     except:
         return f"save failed - unable to replace {config_file} with temporary file"
-    return "OK"
+    config_modified = False
+    return "OK\n"
 
 def _delete(*args):
+    global config_modified
     section, option = args
     response = ''
     if config.has_section(section):
         config.remove_option(section, option)
+        config_modified = True
     else:
         response =  f'Unknown section {section}'
     return response
 
 def _section(*args):
+    global config_modified
     action, section = args
     response = ''
     if action=='add':
@@ -93,9 +100,11 @@ def _section(*args):
             response = f'Section {section} already exists'
         else:
             config.add_section(section)
+            config_modified = True
     else:   # action=='remove'
         if config.has_section(section):
             config.remove_section(section)
+            config_modified = True
         else:
             response = f'Section {section} does not exist'
     return response

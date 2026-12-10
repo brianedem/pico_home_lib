@@ -25,6 +25,7 @@ async def rx_task(connection):
     history = ['']
     history_start = 1
     command = None
+    await asyncio.sleep(1)      # this delay ensures that the prompt makes it out
     while connection.is_connected():
         if command:
             history.insert(-1, command)
@@ -32,12 +33,15 @@ async def rx_task(connection):
                 history.pop(0)
                 history_start += 1
         try:
+            prompt = f'*> ' if cfg_manager.config_modified else f'> '
+            tx_char.notify(connection, prompt)
+
             # Wait for the central device to write to the RX characteristic
             await rx_char.written()
             command = rx_char.read().decode("utf-8").strip()
 
             # insert the command into the output
-            tx_char.notify(connection, f'> {command}\n')    # TODO add config changed indication
+            tx_char.notify(connection, f'{command}\n')
 
             # no command?
             if command == '':

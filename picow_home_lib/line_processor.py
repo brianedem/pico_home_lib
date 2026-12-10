@@ -3,9 +3,9 @@ import re
 from picow_home_lib import cfg_manager, cmd_processor
 
 
-async def process(reader, writer, return_key='\n', eof_key='', prompt='>'):
+async def process(reader, writer, return_key='\n', eof_key=''):
 
-    base_prompt = prompt
+    prompt = '> '
     history = ['']
     history_start = 1
     command = None
@@ -17,11 +17,10 @@ async def process(reader, writer, return_key='\n', eof_key='', prompt='>'):
                 history.pop(0)
                 history_start += 1
 
-        # update and generate a prompt if enabled
-        if base_prompt:
-            prompt = f'*{base_prompt} ' if cfg_manager.config_modified else f'{base_prompt} '
-            writer.write(prompt.encode())
-            await writer.drain()
+        # update and generate the command line prompt
+        prompt = f'*> ' if cfg_manager.config_modified else f'> '
+        writer.write(prompt.encode())
+        await writer.drain()
 
         # collect up keystrokes to get command
         command = ''
