@@ -55,7 +55,7 @@ async def _set(*args):
     section, option, value = args
     response = ''
     if config.has_section(section):
-        config.set(section, option, value)
+        config.set(section, option, value.strip())
         config_modified = True
         await _notify()
     else:
@@ -110,15 +110,15 @@ def _section(*args):
     return response
 
 cmd_list = (
-    (r'config show', show,
+    (r'config +show', show,
         'config show                    show the current configuration'),
-    (r'config save', save,
+    (r'config +save', save,
         'config save                    save the current configuration to disk'),
-    (r'config del (\w+) (\w+)',_delete,
+    (r'config +del +(\w+) +(\w+)',_delete,
         'config del <section> <option>  remove option from the configuration'),
-    (r'config set (\w+) (\w+) (\S+)',_set,
+    (r'config +set +(\w+) +(\w+) +(.+)',_set,
         'config set <section> <option> <value>     set the option value'),
-    (r'config section (add|remove) (\w+)', _section,
+    (r'config +section +(add|remove) +(\w+)', _section,
         'config section add|remove <section>       add or remove a section'),
     )
 
