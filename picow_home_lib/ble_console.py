@@ -16,9 +16,10 @@ _UART_TX_CHAR_UUID = bluetooth.UUID("6E400003-B5A3-F393-E0A9-E50E24DCCA9E") # Pe
 
 # Register GATT server
 uart_service = aioble.Service(_UART_SERVICE_UUID)
-rx_char = aioble.Characteristic(uart_service, _UART_RX_CHAR_UUID, write=True, write_no_response=True)
+rx_char = aioble.BufferedCharacteristic(uart_service,_UART_RX_CHAR_UUID,write=True,write_no_response=True,max_len=80)
 tx_char = aioble.Characteristic(uart_service, _UART_TX_CHAR_UUID, read=True, notify=True)
 aioble.register_services(uart_service)
+aioble.config(mtu=80)
 
 async def rx_task(connection):
     """Handles incoming serial messages from the connected phone/PC."""
@@ -115,6 +116,7 @@ async def ble_console():
             name=cfg_manager.config.get('SYSTEM', 'hostname', fallback='home_lib_default'),
             services=[_UART_SERVICE_UUID],
         ) as connection:
+            await connection.exchange_mtu(80)
             log.info(f"Connected to: {connection.device}")
 
             t_rx = asyncio.create_task(rx_task(connection))
