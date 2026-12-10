@@ -116,7 +116,7 @@ cmd_list = (
         'config save                    save the current configuration to disk'),
     (r'config +del +(\w+) +(\w+)',_delete,
         'config del <section> <option>  remove option from the configuration'),
-    (r'config +set +(\w+) +(\w+) +(.+)',_set,
+    (r'config +set +(\w+) +(\w+) +(\S+(?:\s+\S+)*)',_set,
         'config set <section> <option> <value>     set the option value'),
     (r'config +section +(add|remove) +(\w+)', _section,
         'config section add|remove <section>       add or remove a section'),

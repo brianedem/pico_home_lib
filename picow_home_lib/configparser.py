@@ -116,8 +116,8 @@ class ConfigParser:
 
     # simplified to work within the limitations of the simplified
     # re library in MicroPython
-    _SECT_TMPL = r"\[(.+)\]"
-    _OPT_TMPL = r'([^=]+)(=)\s*(.*)'
+    _SECT_TMPL = r'\s*\[\s*([^\s].*?)\s*\]'
+    _OPT_TMPL = r'\s*([^=]+?)\s*(=)\s*(\S+(?:\s+\S+)*)\s*'
     SECTCRE = re.compile(_SECT_TMPL)
     OPTCRE = re.compile(_OPT_TMPL)
 
