@@ -63,7 +63,7 @@ async def timezone_monitor():
 last_timesync = None
 async def timesyncd():
     # start up the task that sets and monitors the timezone setting
-    system.tasks[asyncio.create_task(timezone_monitor())] = 'timezone_monitor'
+    system.reg_task(asyncio.create_task(timezone_monitor()), 'timezone_monitor')
 
     # wait for the network to come up before trying to set time
     await network_up.wait()

@@ -9,6 +9,7 @@ from picow_home_lib import (
     async_telnet,
     ble_console,
     cfg_manager,
+    cmd_processor,
     led,
     log_mem,
     timekeeper,
@@ -23,17 +24,24 @@ log = logging.getLogger(__name__)
 config_file = 'config.ini'
 
 tasks = {}
+def reg_task(task, name):
+    global tasks
+    tasks[task] = {'name': name}
 
 def except_handler(loop, context):
     ex = context['exception']
     fut = context['future']
     if fut in tasks:
-        log.error(f'task exception: {tasks[fut]} threw: {ex}')
+        task_info = tasks[fut]
+        name = task_info['name']
+        log.error(f'task exception: {name} threw: {ex}')
+        tasks[fut]['extra'] = ex
     else:
         log.error(f'task exception: "unknown task" threw: {ex}')
 
 async def system():
     log_mem.config_logging()
+    cmd_processor.reg_cmds(None, cmd_list)
 
     loop = asyncio.get_event_loop()
     loop.set_exception_handler(except_handler)
@@ -46,19 +54,19 @@ async def system():
         led.set_mode(led.Mode.BLINK, 1.0)
 
         # start USB console
-        tasks[asyncio.create_task(usb_console.console_task())] = 'usb_console'
+        reg_task(asyncio.create_task(usb_console.console_task()), 'usb console')
 
         # start bluetooth
-        tasks[asyncio.create_task(ble_console.ble_console())] = 'ble_console'
+        reg_task(asyncio.create_task(ble_console.ble_console()), 'ble console')
 
         # start WIFI management
-        tasks[asyncio.create_task(wlan.wifi_manager())] = 'wifi_manager'
+        reg_task(asyncio.create_task(wlan.wifi_manager()), 'wifi manager')
 
         # start time synchronization
-        tasks[asyncio.create_task(timekeeper.timesyncd())] = 'time syncronization'
+        reg_task(asyncio.create_task(timekeeper.timesyncd()), 'time sync')
 
         # set up telnet
-        tasks[asyncio.create_task(async_telnet.telnet_manager())] = 'telnet_manager'
+        reg_task(asyncio.create_task(async_telnet.telnet_manager()), 'telnet manager')
 
         # apply configuration options to logging
         # TODO - network logging
@@ -75,3 +83,23 @@ async def system():
         print('system() cancelled')
     except Exception as e:
         print(f'system() got: {e}')
+
+def _status():
+    result      =  ' Task                State     Info\n'
+    try:
+        for p,info in tasks.items():
+            state = 'done' if p.done() else 'running'
+            exception = info.get('exception', '')
+            if isinstance(info, str):
+                name = info
+                result += f'{name:20}{state:10}{exception}\n'
+            else:
+                name = info['name']
+                result += f'{name:20} {state}\n'
+        return result
+    except:
+        return result
+
+cmd_list = (
+    (r'system status', _status, 'system status'),
+)
