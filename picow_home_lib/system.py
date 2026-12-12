@@ -36,7 +36,7 @@ def except_handler(loop, context):
         task_info = tasks[fut]
         name = task_info['name']
         log.error(f'task exception: {name} threw: {ex}')
-        tasks[fut]['extra'] = ex
+        task_info['exception'] = f'{ex}'
     else:
         log.error(f'task exception: "unknown task" threw: {ex}')
 
@@ -90,13 +90,9 @@ def _status():
     try:
         for p,info in tasks.items():
             state = 'done' if p.done() else 'running'
+            name = info['name']
             exception = info.get('exception', '')
-            if isinstance(info, str):
-                name = info
-                result += f'{name:20}{state:10}{exception}\n'
-            else:
-                name = info['name']
-                result += f'{name:20} {state}\n'
+            result += f'{name:20}{state:8}  {exception}\n'
         result +=  '           Allocated    Free\n'
         result += f' Memory    {gc.mem_alloc():8}{gc.mem_free():10}\n'
         return result
