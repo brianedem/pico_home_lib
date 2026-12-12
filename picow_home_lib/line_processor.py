@@ -1,7 +1,9 @@
+import logging
 import re
 
 from picow_home_lib import cfg_manager, cmd_processor
 
+log = logging.getLogger(__name__)
 
 async def process(reader, writer, return_key='\n', eof_key=''):
 
@@ -18,7 +20,7 @@ async def process(reader, writer, return_key='\n', eof_key=''):
                 history_start += 1
 
         # update and generate the command line prompt
-        prompt = f'*> ' if cfg_manager.config_modified else f'> '
+        prompt = '*> ' if cfg_manager.config_modified else '> '
         writer.write(prompt.encode())
         await writer.drain()
 
@@ -170,7 +172,10 @@ async def process(reader, writer, return_key='\n', eof_key=''):
             continue
 
         # call cmd_processor
-        response = await cmd_processor.process(command)
-        if response:
-            writer.write(response.replace('\n', '\r\n').encode())
-            await writer.drain()
+        try:
+            response = await cmd_processor.process(command)
+            if response:
+                writer.write(response.replace('\n', '\r\n').encode())
+                await writer.drain()
+        except Exception as e:
+            log.warning(f'command processing error: {e}')
