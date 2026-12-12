@@ -1,34 +1,34 @@
 # This is a minimal implemention of the configparser library
 # for use in a MicroPython application.
 
-# The .ini file is organized into sections, each containing zero or more objects.
+# A configuration file is organized into sections, each containing zero or more objects.
 # A new section is introduced with a line continaing the section name inclosed in
-# square brackets ([]).
-# An object consists of a line containing an object name, an '=', and a value.
-# The value is treated as a string and may be quoted or unquoted with double quotes (").
+# square brackets ([]). The section header may be indented, and leading/training spaces
+# within the brackets will be stripped
+# An object specification consists of a line containing the object name, an '=', and a value.
+# The value is treated as a string. leading/trailing spaces around the object name and value
+# will be stripped. The assignment may be indented.
 # Comments, introduced with a '#' or ';', are allowed on otherwise empty lines, and may be indented
 # 
 # The .ini file is parsed into a dictonary indexed by section name. Each section entry contains
 # a dictonary indexed by object name and contains the object value.
 # 
-# Implementation Notes:
+# Limitations:
+# Sections can only be created using the add_section() method.
+# Quotes are not recognized in option values and will become part of the value
+# Interpolation is not supported for option values
+#
+# Enhancements:
+# The overall organization of configuration file (including comments) is preserved in an outline.
+# An option is available to use the outline when writing a configuration file.
 # 
-# Reading the .ini file
-# When a .ini file is read, an outline of the file contents is created. The outline preserves the
-# order of the entries, comments, and any blank or ill-formed lines.
-# This implementation only supports reading a single configuration file
+# Implementation notes:
+# Writing a file guided by the outline will step through the sections in the order that they
+# appeared when read. Removed sections will be skipped and new sections will be appended to the
+# end of the file.
+# Within a section the options will have the same ordering as when read. Removed options will
+# be skipped, and new options will be added to the end of the section.
 
-# Writing the .ini file
-# When a .ini file is displayed or written, the outline is used to generate the output.
-# New sections will be located after the last existing section
-# New options will be added to the end of the section
-# A shadow values object is used to identify new sections and objects. As objects are output,
-# they are removed from the shadow.
-# At the end of the section any remaining objects in the shadow section are new.
-# At the end of processing the outline, any remaining shadow sections are new and will be added
-# to the output.
-
-import io
 import re
 
 _SECTION = 0
@@ -204,13 +204,6 @@ class ConfigParser:
             raise NoSectionError(section) from None
         sectdict[self.optionxform(option)] = value
         self.modified = True
-            
-    def dump(self):                 # TODO needs to move to parent file that augments this library
-        buffer = io.StringIO('')
-        self.write(buffer)
-        output = buffer.getvalue()
-        buffer.close()
-        return output
 
     def write(self, fd, space_around_delimiters=True, with_comments=False):
         if space_around_delimiters:
@@ -334,50 +327,3 @@ class SectionProxy:
 
     def __iter__(self):
         return self._parser.options(self._name).__iter__()
-
-if __name__ == '__main__':
-    c = ConfigParser()
-    print(f'{c.dump()}')
-    cfd = open('sample.ini', 'r')
-    c.read_file(cfd)
-    print(c.dump())
-
-    print(f'{c["NTFY"]["Topic"]}')
-
-#   c['NEW'] = {}           # unsupported
-    c.add_section('NEW')
-    c['NEW']['x'] = '5'
-    print(f'{c.dump()}')
-
-    print(c._sections.keys())
-    print(f'{c.has_section('WIFI')=}')
-    print(f'{c.has_section('foo')=}')
-    print(f'{c.options('WIFI')=}')
-    try:
-        print(f'{c.options('foo')=}')
-    except NoSectionError:
-        print("Attempt to read options from 'foo' failed as expected")
-    print(f'{c.has_option('NTFY','Topic')=}')
-    print(f'{c.has_option('foo','Topic')=}')
-    print(f'{c.has_option('NTFY','foo')=}')
-    print(f'{c.get('NTFY','Topic')=}')
-    try:
-        print(f'{c.get('foo','Topic')=}')
-    except KeyError:
-        print("Attempt to read option 'Topic' from section 'foo' failed as expected")
-    try:
-        print(f'{c.get('NTFY','foo')=}')
-    except NoOptionError:
-        print("failed as expected")
-    print(f'{c.getint('NEW','x')=}')
-    try:
-        x = c.getint('NTFY','Topic')
-        print("ValueError for getint('NTFY','Topic') not detected")
-    except ValueError:
-        pass
-    c.set('NEW','y','5')
-    try:
-        c.set('NEW','z',7)
-        print("ValueError for set('NEW','z',7) not detected")
-    except TypeError:
-        pass

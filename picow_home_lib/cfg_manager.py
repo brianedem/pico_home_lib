@@ -1,4 +1,5 @@
 import asyncio
+import io
 import logging
 import os
 
@@ -63,7 +64,11 @@ async def _set(*args):
     return response
 
 def show():
-    return config.dump() + ('**Modified**\n' if config_modified else '')
+    buffer = io.StringIO('')
+    config.write(buffer)
+    output = buffer.getvalue()
+    buffer.close()
+    return output + ('**Modified**\n' if config_modified else '')
 
 def save():
     global config_modified
