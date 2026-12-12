@@ -17,9 +17,19 @@ from picow_home_lib import (
     usb_console,
     wlan,
 )
-#import time
-#import timekeeper as tk
 
+# set up root logger
+root = logging.getLogger()
+root.setLevel(logging.DEBUG)
+
+# set up console handler
+console_fmt = logging.Formatter('%(levelname)s:%(name)s:%(message)s')
+console_handler = logging.StreamHandler()
+console_handler.setLevel(logging.INFO)
+console_handler.setFormatter(console_fmt)
+root.addHandler(console_handler)
+
+# set up module logger
 log = logging.getLogger(__name__)
 
 config_file = 'config.ini'
@@ -41,7 +51,7 @@ def except_handler(loop, context):
         log.error(f'task exception: "unknown task" threw: {ex}')
 
 async def system():
-    log_mem.config_logging()
+    log_mem.config_logging(root)
     cmd_processor.reg_cmds(None, cmd_list)
 
     loop = asyncio.get_event_loop()
