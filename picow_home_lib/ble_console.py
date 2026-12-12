@@ -34,7 +34,7 @@ async def rx_task(connection):
                 history.pop(0)
                 history_start += 1
         try:
-            prompt = f'*> ' if cfg_manager.config_modified else f'> '
+            prompt = '*> ' if cfg_manager.config_modified else '> '
             tx_char.notify(connection, prompt)
 
             # Wait for the central device to write to the RX characteristic
