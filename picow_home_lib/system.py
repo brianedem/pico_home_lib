@@ -2,6 +2,7 @@
 #import sys
 
 import asyncio
+import gc
 import logging
 #import platform
 
@@ -85,7 +86,7 @@ async def system():
         print(f'system() got: {e}')
 
 def _status():
-    result      =  ' Task                State     Info\n'
+    result      =  ' Tasks               State     Info\n'
     try:
         for p,info in tasks.items():
             state = 'done' if p.done() else 'running'
@@ -96,6 +97,8 @@ def _status():
             else:
                 name = info['name']
                 result += f'{name:20} {state}\n'
+        result +=  '           Allocated    Free\n'
+        result += f' Memory    {gc.mem_alloc():8}{gc.mem_free():10}\n'
         return result
     except:
         return result
