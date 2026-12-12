@@ -97,10 +97,16 @@ async def rx_task(connection):
 
             # call cmd_processor
             response = await cmd_processor.process(command)
-            if response:
-                # BLE has a message size limitation - send a line at a time
-                for line in response.splitlines(keepends=True):
-                    tx_char.notify(connection, line.encode('utf-8'))
+
+            # BLE has a message size limitation - send a chunk at a time
+            while response:
+                if len(response) > 50:
+                    buffer = response[:50]
+                    response = response[50:]
+                else:
+                    buffer = response
+                    response = ''
+                tx_char.notify(connection, buffer.encode('utf-8'))
 
         except asyncio.CancelledError:
             break
