@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from picow_home_lib import line_processor, wlan
+from picow_home_lib import line_processor, system, wlan
 
 log = logging.getLogger(__name__)
 
@@ -154,6 +154,13 @@ async def client_handler(reader, writer):
     # establish filter to process telnet commands
     telnet_reader = telnet_rx(reader, addr)
 
+    # set up console handler
+    telnet_fmt = logging.Formatter('%(levelname)s:%(name)s:%(message)s\r')
+    telnet_handler = logging.StreamHandler(writer)
+    telnet_handler.setLevel(logging.INFO)
+    telnet_handler.setFormatter(telnet_fmt)
+    system.root.addHandler(telnet_handler)
+
     # process user commands
     await line_processor.process(telnet_reader, writer, return_key='\r', eof_key='\x04')
 
@@ -174,4 +181,5 @@ async def telnet_manager():
         # need to restart server if network goes down
         await wlan.network_down.wait()
         log.debug('network down - stopping telnet server')
-        telnet_task.cancel()
+        server.cancel()
+        await server.wait_closed()
