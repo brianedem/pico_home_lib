@@ -55,7 +55,7 @@ async def timezone_monitor():
             tz = config.get('SYSTEM', 'TZ', fallback='')
             if tz != previous_tz:   # did the timezone change?
                 previous_tz = tz
-                print(f'setting timezone: {tz}')
+                log.info(f'setting timezone: {tz}')
                 time.tzset(tz)
 
         await cfg_manager.notify_on_change(version)
