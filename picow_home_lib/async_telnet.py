@@ -183,6 +183,8 @@ async def client_handler(reader, writer):
     await line_processor.process(telnet_reader, writer, return_key='\r', eof_key='\x04')
 
     # user or peer has disconnected - clean up
+    # system.root.removeHandler(telnet_handler) - function missing in MicroPython
+    system.root.handlers.remove(telnet_handler)
     log.debug(f'Closing connection to {addr!r}')
     writer.close()
     await writer.wait_closed()
