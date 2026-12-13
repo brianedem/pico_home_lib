@@ -22,12 +22,12 @@ from picow_home_lib import (
 root = logging.getLogger()
 root.setLevel(logging.DEBUG)
 
-# set up console handler
-console_fmt = logging.Formatter('%(levelname)s:%(name)s:%(message)s')
-console_handler = logging.StreamHandler()
-console_handler.setLevel(logging.INFO)
-console_handler.setFormatter(console_fmt)
-root.addHandler(console_handler)
+# set up console handler - MicroPython has populated this
+#console_fmt = logging.Formatter('%(levelname)s:%(name)s:%(message)s')
+#console_handler = logging.StreamHandler()
+#console_handler.setLevel(logging.INFO)
+#console_handler.setFormatter(console_fmt)
+#root.addHandler(console_handler)
 
 # set up module logger
 log = logging.getLogger(__name__)
@@ -82,9 +82,21 @@ async def system():
         # apply configuration options to logging
         # TODO - network logging
 
-        ## Classes
-
-        # ntfy
+        ## TODO
+        # Messaging
+        #  mqtt
+        #  ntfy
+        # async Serial IO
+        # async modbus access
+        # logging to a network log server
+        ##
+        # Map out remaining modules needed for:
+        #  PeaceFair power monitors
+        #  Doorbell current monitor
+        #   background measurements
+        #  Mailbox IO monitor
+        ##
+        # Determine how applications using this library hook in their tasks
 
         while True:
             await asyncio.sleep(1)
