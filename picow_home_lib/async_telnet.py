@@ -10,6 +10,7 @@ TELNET_PORT = 23
 # telnet line states
 IDLE = 0
 SUBSERVICE = 2
+SUB_IAC = 3
 INFORM = 256
 
 # telnet command codes used in parsing
@@ -61,6 +62,19 @@ optionnames = {
     AUTOPT: 'Authentication Option',
     NEWENV: 'New Environment Option',
 }
+class terminal:
+    width = None
+    height = None
+
+def process_subservice(sequence):
+    if len(sequence)==0:
+        return
+    cmd = sequence[0]
+    if cmd==NAWS and len(sequence)==5:
+        wh,wl,hh,hl = list(sequence[1:])
+        terminal.width = wh*0x100 + wl
+        terminal.height = hh*0x100 + hl
+        print(terminal.height, terminal.width)
 
 # filter to process telnet management commands
 class telnet_rx:
@@ -71,6 +85,7 @@ class telnet_rx:
     async def read(self, n=-1):
         state = IDLE
         message = ''
+        sub_sequence = []
         while True:
             data = await self.reader.read(n)
 
@@ -110,23 +125,29 @@ class telnet_rx:
                     message += f' {b}'
             elif state is SB:
                 state = SUBSERVICE
+                sub_sequence = [b,]
                 if b in optionnames:
                     message += f' {optionnames[b]} '
                 else:
                     message += f' {b} '
             elif state is SUBSERVICE:
                 if b == IAC:
-                    state = SE
-                    message += ' IAC'
+                    state = SUB_IAC
                 else:
-                    message += chr(b)
-                
-            elif state is SE:
-                state = IDLE
-                if b == SE:
-                    message += ' SE '
+                    sub_sequence.append(b)
+                    message += f' {b:#x}'
+            elif state is SUB_IAC:
+                if b == IAC:
+                    state = SUBSERVICE
+                    sub_sequence.append(b)
+                    message += f' {b:#x}'
+                elif b == SE:
+                    state = IDLE
+                    process_subservice(sub_sequence)
+                    sub_sequence = []
                 else:
-                    message += ' error '
+                    state = IDLE
+                    message += ' IAC error '
             else:
                 state = IDLE
                 message +- ('state decode error')
@@ -144,10 +165,7 @@ async def client_handler(reader, writer):
     # configure the line and terminal
     writer.write(bytes((IAC,WILL,ECHO)))
     writer.write(bytes((IAC,SB,LINEMODE,MODE,0,IAC,SE)))
-#   writer.write(bytes((IAC,DO,TERMTYPE)))
-#   writer.write(bytes((IAC,SB,TERMTYPE,SEND,IAC,SE)))
-#   writer.write(bytes((IAC,SB,TERMTYPE,SEND,IAC,SE)))
-#   writer.write(b'Hello\r\n')
+    writer.write(bytes((IAC,DO,NAWS)))
     await writer.drain()
     log.debug('telnet line configured')
 
