@@ -74,7 +74,6 @@ def process_subservice(sequence):
         wh,wl,hh,hl = list(sequence[1:])
         terminal.width = wh*0x100 + wl
         terminal.height = hh*0x100 + hl
-        print(terminal.height, terminal.width)
 
 # filter to process telnet management commands
 class telnet_rx:
