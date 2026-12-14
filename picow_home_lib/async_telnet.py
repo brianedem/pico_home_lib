@@ -31,7 +31,7 @@ negnames = dict(enumerate(('WILL', "WON'T", 'DO', "DON'T"), start=251))
 
 # telnet protocol mechanism codes (and sub-codes)
 ECHO        = 1
-SUP_GA      = 3
+SGA         = 3
 STATUS      = 5
 TERMTYPE    = 24
 NAWS        = 31
@@ -51,7 +51,7 @@ SEND            = 1
 # telnet protocol mechansim code names used in decoding
 optionnames = {
     ECHO: 'Echo',
-    SUP_GA:  'Suppress Go Ahead',
+    SGA   :  'Suppress Go Ahead',
     STATUS: 'Status',
     TERMTYPE: 'Terminal Type',
     NAWS: 'Negotiate About Window Size',
@@ -96,8 +96,10 @@ class telnet_rx:
             if state is IDLE:
                 if b == IAC:
                     state = IAC
-                elif b == 0:
+                elif b == 0:        # generated with return char
                     pass
+                elif b == 0xa:      # needed to support IOS return key mapping limitation
+                    return('\r')
                 else:
                     return(chr(b))
             elif state is IAC:
@@ -162,8 +164,15 @@ async def client_handler(reader, writer):
     log.debug(f'Conenction from {addr!r}')
 
     # configure the line and terminal
+    asyncio.sleep(1)
     writer.write(bytes((IAC,WILL,ECHO)))
-    writer.write(bytes((IAC,SB,LINEMODE,MODE,0,IAC,SE)))
+
+#   writer.write(bytes((IAC,SB,LINEMODE,MODE,0,IAC,SE)))
+    # BSD derived telnet ports don't support RFC 1184 LINEMODE subnegotiation
+    writer.write(bytes((IAC,WILL,SGA)))
+    writer.write(bytes((IAC,DO,SGA)))
+    writer.write(bytes((IAC,DONT,LINEMODE)))
+
     writer.write(bytes((IAC,DO,NAWS)))
     await writer.drain()
     log.debug('telnet line configured')
