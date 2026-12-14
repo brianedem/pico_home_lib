@@ -62,24 +62,23 @@ optionnames = {
     AUTOPT: 'Authentication Option',
     NEWENV: 'New Environment Option',
 }
-class terminal:
-    width = None
-    height = None
-
-def process_subservice(sequence):
-    if len(sequence)==0:
-        return
-    cmd = sequence[0]
-    if cmd==NAWS and len(sequence)==5:
-        wh,wl,hh,hl = list(sequence[1:])
-        terminal.width = wh*0x100 + wl
-        terminal.height = hh*0x100 + hl
 
 # filter to process telnet management commands
 class telnet_rx:
-    def __init__(self, reader, addr):
+    def __init__(self, reader, addr, context):
         self.reader = reader
         self.addr = addr
+        self.context = context
+
+    def process_subservice(self, sequence):
+        if len(sequence)==0:
+            return
+        cmd = sequence[0]
+        if cmd==NAWS and len(sequence)==5:
+            wh,wl,hh,hl = list(sequence[1:])
+            width = wh*0x100 + wl
+            height = hh*0x100 + hl
+            self.context['terminal'] = (width,height)
 
     async def read(self, n=-1):
         state = IDLE
@@ -144,7 +143,7 @@ class telnet_rx:
                     message += f' {b:#x}'
                 elif b == SE:
                     state = IDLE
-                    process_subservice(sub_sequence)
+                    self.process_subservice(sub_sequence)
                     sub_sequence = []
                 else:
                     state = IDLE
@@ -163,6 +162,10 @@ async def client_handler(reader, writer):
     addr = writer.get_extra_info('peername')
     log.debug(f'Conenction from {addr!r}')
 
+    # register this process in the system task list
+    task_id = asyncio.current_task()
+    context = system.reg_task(task_id, 'telnet session')
+
     # configure the line and terminal
     asyncio.sleep(1)
     writer.write(bytes((IAC,WILL,ECHO)))
@@ -178,7 +181,7 @@ async def client_handler(reader, writer):
     log.debug('telnet line configured')
 
     # establish filter to process telnet commands
-    telnet_reader = telnet_rx(reader, addr)
+    telnet_reader = telnet_rx(reader, addr, context)
 
     # set up console handler
     telnet_fmt = logging.Formatter('%(levelname)s:%(name)s:%(message)s\r')
@@ -196,6 +199,7 @@ async def client_handler(reader, writer):
     log.debug(f'Closing connection to {addr!r}')
     writer.close()
     await writer.wait_closed()
+    system.del_task(task_id)
 
 async def telnet_manager():
     while True:

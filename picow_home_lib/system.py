@@ -4,7 +4,6 @@
 import asyncio
 import gc
 import logging
-#import platform
 
 from picow_home_lib import (
     async_telnet,
@@ -34,10 +33,15 @@ log = logging.getLogger(__name__)
 
 config_file = 'config.ini'
 
+# psudo process information tracking
 tasks = {}
 def reg_task(task, name):
-    global tasks
-    tasks[task] = {'name': name}
+    context = {'name': name}
+    tasks[task] = context
+    return context
+
+def del_task(task):
+    del tasks[task]
 
 def except_handler(loop, context):
     ex = context['exception']
@@ -50,6 +54,7 @@ def except_handler(loop, context):
     else:
         log.error(f'task exception: "unknown task" threw: {ex}')
 
+# start up all of the system tasks
 async def system():
     log_mem.config_logging(root)
     cmd_processor.reg_cmds(None, cmd_list)
@@ -108,17 +113,21 @@ async def system():
         print(f'system() got: {e}')
 
 def _status():
-    result      =  ' Tasks               State     Info\n'
+    result      =      ' Tasks               State     Info\n'
     try:
         for p,info in tasks.items():
-            state = 'done' if p.done() else 'running'
+            state = 'done' if p.done() else 'active'
             name = info['name']
             exception = info.get('exception', '')
-            result += f'{name:20}{state:8}  {exception}\n'
+            result += f'{           name:20}{state:9} {exception}\n'
+
+        a= gc.mem_alloc()
+        f= gc.mem_free()
         result +=  '           Allocated    Free\n'
-        result += f' Memory    {gc.mem_alloc():8}{gc.mem_free():10}\n'
+        result += f' Memory  {    a:10}  {   f:10}\n'
         return result
-    except:
+    except Exception as e:
+        result += f'system._status() got: {e}\n'
         return result
 
 cmd_list = (
