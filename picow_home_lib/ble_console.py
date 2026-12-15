@@ -5,7 +5,7 @@ import re
 import aioble
 import bluetooth
 
-from picow_home_lib import cfg_manager, cmd_processor
+from picow_home_lib import cfg_manager, cmd_processor, system
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +23,11 @@ aioble.config(mtu=80)
 
 async def rx_task(connection):
     """Handles incoming serial messages from the connected phone/PC."""
+
+    # register this process in the system task list
+    task_id = asyncio.current_task()
+    context = system.reg_task(task_id, 'bluetooth session')
+
     history = ['']
     history_start = 1
     command = None
@@ -113,6 +118,8 @@ async def rx_task(connection):
         except Exception as e:
             log.warning(f"RX Error: {e}")
     
+    system.del_task(task_id)
+
 async def ble_console():
     """Advertises the BLE console and manages connections."""
     while True:
