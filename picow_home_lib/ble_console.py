@@ -21,18 +21,80 @@ tx_char = aioble.Characteristic(uart_service, _UART_TX_CHAR_UUID, read=True, not
 aioble.register_services(uart_service)
 aioble.config(mtu=80)
 
-async def rx_task(connection):
+class BleLogHandler(logging.Handler):
+    def __init__(self, writer):
+        super().__init__()
+        self._writer = writer
+
+    def emit(self, record):
+        msg = self.format(record)
+        self._writer.write(msg)
+
+# creates a stream-like write interface to the bluetooth connection
+class tx_stream:
+    def __init__(self, connection, tx_char, max_chunk=20, tx_threshold=256):
+        self._conn = connection
+        self._tx_char = tx_char
+        self._max_chunk = max_chunk
+        self._tx_threshold = tx_threshold
+
+        self._tx_buf = bytearray()
+
+        self._tx_ready = asyncio.Event()    # write -> tx_loop wakeup
+        self._tx_drained = asyncio.Event()  # write/tx_loop flow control to drain
+        self._tx_drained.set()
+
+        self._tx_task = asyncio.create_task(self._tx_loop())
+
+    async def _tx_loop(self):
+        try:
+            while self._conn.is_connected():
+                if not self._tx_buf:
+                    self._tx_ready.clear()
+                    await self._tx_ready.wait()
+                    continue
+
+                chunk = bytes(self._tx_buf[: self._max_chunk])
+                # del self._tx_buf[: self._max_chunk] - another MicroPython limitation
+                self._tx_buf = self._tx_buf[self._max_chunk:]
+
+                if len(self._tx_buf) <= self._tx_threshold:
+                    self._tx_drained.set()
+
+                self._tx_char.notify(self._conn, chunk)
+                await asyncio.sleep_ms(5)   # Prevent notification queue overflow
+        except Exception as e:
+            log.error(f'_tx_loop() exception: {e}')
+            pass
+
+    def write(self, buf):
+        if isinstance(buf, str):
+            buf = buf.encode('utf-8')
+
+        self._tx_buf.extend(buf)
+        if self._tx_buf > self._tx_threshold:
+            self._tx_drained.clear()
+        self._tx_ready.set()
+
+    async def drain(self):
+        await self._tx_drained.wait()
+
+async def client_handler(connection):
     """Handles incoming serial messages from the connected phone/PC."""
 
+    await asyncio.sleep(1)      # this delay ensures that the prompt makes it out
     # register this process in the system task list
     task_id = asyncio.current_task()
-    context = system.reg_task(task_id, 'bluetooth session')
+    system.reg_task(task_id, 'bluetooth session')
+
+    # set up a stream interface for writing to the ble console
+    writer = tx_stream(connection, tx_char, max_chunk=50)
 
     history = ['']
     history_start = 1
     command = None
-    await asyncio.sleep(1)      # this delay ensures that the prompt makes it out
     while connection.is_connected():
+        # update the command history
         if command:
             history.insert(-1, command)
             if len(history) > 30:
@@ -40,14 +102,15 @@ async def rx_task(connection):
                 history_start += 1
         try:
             prompt = '*> ' if cfg_manager.config_modified else '> '
-            tx_char.notify(connection, prompt)
+            writer.write(prompt)
+            await writer.drain()
 
             # Wait for the central device to write to the RX characteristic
             await rx_char.written()
             command = rx_char.read().decode("utf-8").strip()
 
             # insert the command into the output
-            tx_char.notify(connection, f'{command}\n')
+            writer.write(f'{command}\n')
 
             # no command?
             if command == '':
@@ -68,56 +131,59 @@ async def rx_task(connection):
                             break
                     else:
                         # search failed
-                        tx_char.notify(connection, f'no such event: {event}\n')
+                        writer.write(f'No such event in history: {event}\n')
                         command = None
                         continue
 
                 # asking for a specific command from history?
-                elif result := re.match(r'!(\d+)', command):
-                    try:
-                        # MicroPython does not support re.fullmatch
-                        if result.end() != len(command):
-                            assert ValueError
-                        entry = int(result.group(1))
-                        if not history_start <= entry < history_start+len(history[:-1]):
-                            assert ValueError
-                        command = history[entry-history_start]
-                    except ValueError:
-                        tx_char.notify(connection, f'no such event: {command[1:]}\n')
+                elif result := re.match(r'!(\d+)$', command):
+                    entry = int(result.group(1))
+                    index = entry - history_start
+                    if 0 <= index < len(history):
+                        command = history[index]
+                    else:
+                        writer.write(f'no such event: {command[1:]}\n')
                         command = None
                         continue
                 else:
-                    tx_char.notify(connection, f'event not found: {command[1:]}\n')
+                    writer.write(f'event not found: {command[1:]}\n')
                     command = None
                     continue
 
                 # display the recalled command
-                tx_char.notify(connection, command+'\n')
+                writer.write(f'{command}\n')
 
             # are they asking for history?
             if command.startswith('hist'):
                 for n,h in enumerate(history[:-1], history_start):
-                    tx_char.notify(connection, f'{n} {h}\n')
+                    writer.write(f'{n} {h}\n')
+                continue
+
+            # exiting?
+            if command.startswith('quit'):
+                break
+
+            # comnand interface help
+            if command=='?':
+                writer.write('BLE commands:\n')
+                writer.write(' history          - view a numbered list of past commands\n')
+                writer.write(' !!               - re-run the last command\n')
+                writer.write(' !? <pattern>     - repeat previous command matching <pattern>\n')
+                writer.write(' !<number>        - re-run a specific command\n')
                 continue
 
             # call cmd_processor
             response = await cmd_processor.process(command)
-
-            # BLE has a message size limitation - send a chunk at a time
-            while response:
-                if len(response) > 50:
-                    buffer = response[:50]
-                    response = response[50:]
-                else:
-                    buffer = response
-                    response = ''
-                tx_char.notify(connection, buffer.encode('utf-8'))
+            writer.write(response)
 
         except asyncio.CancelledError:
             break
         except Exception as e:
-            log.warning(f"RX Error: {e}")
+            log.warning(f"BLE client_handler Error: {e}")
     
+    if connection.is_connected():
+        await connection.disconnect(timeout_ms=2000)
+
     system.del_task(task_id)
 
 async def ble_console():
@@ -132,7 +198,8 @@ async def ble_console():
             await connection.exchange_mtu(80)
             log.info(f"Connected to: {connection.device}")
 
-            t_rx = asyncio.create_task(rx_task(connection))
+            # run the client handler as a separate task protect this process from exceptions
+            t_rx = asyncio.create_task(client_handler(connection))
             await connection.disconnected()
             t_rx.cancel()
 
