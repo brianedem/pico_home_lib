@@ -130,45 +130,64 @@ async def process(reader, writer, return_key='\n', eof_key=''):
         # no command?
         if command == '':
             continue
-        # repeat previous command?
-        if command.startswith('!!'):
-            command = history[-2]+command[2:]
 
-        # search for a previous command?
-        elif command.startswith('!?'):
-            event = command[2:]
-            for cmd in reversed(history):
-                if event in cmd:
-                    command = cmd
-                    break
-            else:
-                # search failed
-                writer.write(f'no such event: {event}\n'.encode())
-                writer.drain()
-                command = None
-                continue
+        # bang commands?
+        if command.startswith(('!','^')):
+            # repeat previous command?
+            if command.startswith('!!'):
+                command = history[-2]+command[2:]
 
-        # asking for a specific command from history?
-        if result := re.match(r'!(\d+)', command):
-            try:
-                # MicroPython doesn't support re.fullmatch()
-                if result.end() != len(command):
-                    assert ValueError
+            # asking for a specific command from history?
+            elif result := re.match(r'!(\d+)$', command):
                 entry = int(result.group(1))
-                if not history_start <= entry < history_start+len(history[:-1]):
-                    assert ValueError
-                command = history[entry-history_start]
-            except ValueError:
-                writer.write(f'no such event: {command[1:]}\r\n'.encode())
-                await writer.drain()
-                command = None
+                index = entry - history_start
+                if 0 <= index < len(history):
+                    command = history[index]
+                else:
+                    command = None  # indicating search failed
+
+            # search for a previous command?
+            elif result := re.match(r'!(\w+)$', command):
+                prefix = result.group(1)
+                for cmd in reversed(history):
+                    if cmd.startswith(prefix):
+                        command = cmd
+                        break
+                else:
+                    command = None
+
+            # quick fix?
+            elif result := re.match(r'\^(.+?)\^(.*)', command):
+                pattern, replacement = result.groups()
+                for cmd in reversed(history):
+                    if (start := cmd.find(pattern)) != -1:
+                        command = cmd[:start]+replacement+cmd[start+len(pattern):]
+                        break
+                else:
+                    command = None
+
+            # did search fail?
+            if command is None:
+                writer.write(b'command search failed\n')
                 continue
+
+            # update console with the replacement command
+            writer.write(f'\r{prompt}{command}\n'.encode())
 
         # are they asking for history?
         if command.startswith('hist'):
             for n,h in enumerate(history[:-1], history_start):
                 writer.write(f'{n} {h}\r\n'.encode())
             await writer.drain()
+            continue
+
+        # comnand interface help
+        if command=='?':
+            writer.write('Console commands:\n')
+            writer.write(' history      - view a numbered list of past commands\n')
+            writer.write(' !!           - re-run the last command\n')
+            writer.write(' !<prefix>    - re-run a previous command starting with <prefix>\n')
+            writer.write(' !<number>    - re-run a specific command\n')
             continue
 
         # call cmd_processor
