@@ -1,15 +1,16 @@
 {
     "urls": [
         ["picow_home_lib/__init__.py", "picow_home_lib/__init__.py"],
-        ["picow_home_lib/system.py", "picow_home_lib/system.py"],
         ["picow_home_lib/async_telnet.py", "picow_home_lib/async_telnet.py"],
         ["picow_home_lib/ble_console.py", "picow_home_lib/ble_console.py"],
         ["picow_home_lib/cfg_manager.py", "picow_home_lib/cfg_manager.py"],
         ["picow_home_lib/cmd_processor.py", "picow_home_lib/cmd_processor.py"],
         ["picow_home_lib/configparser.py", "picow_home_lib/configparser.py"],
         ["picow_home_lib/led.py", "picow_home_lib/led.py"],
-        ["picow_home_lib/line_edit.py", "picow_home_lib/line_edit.py"],
+        ["picow_home_lib/line_processor.py", "picow_home_lib/line_processor.py"],
         ["picow_home_lib/log_mem.py", "picow_home_lib/log_mem.py"],
+        ["picow_home_lib/ntfy.py", "picow_home_lib/ntfy.py"],
+        ["picow_home_lib/system.py", "picow_home_lib/system.py"],
         ["time.py", "picow_home_lib/time.py"],
         ["picow_home_lib/timekeeper.py", "picow_home_lib/timekeeper.py"],
         ["picow_home_lib/usb_console.py", "picow_home_lib/usb_console.py"],
