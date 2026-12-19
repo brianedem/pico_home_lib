@@ -10,6 +10,8 @@ config = cfg_manager.config
 hostname = ''
 
 HTTP_PORT = 80
+apis = {}
+root = '/data/www/'
 
 html_head = """<!DOCTYPE html>
 <html>
@@ -110,17 +112,39 @@ async def client_handler(reader, writer):
         else:
             params = ''
 
+        # remap the default index
+        if path == '/':
+            path = '/index.html'
+
         # check for dynamic pages
-        if path.startswith('/api/':
-            
-            
+        if path.startswith('/api/'):
+            api = path[5:]
+            if '/' in api:
+                api, path = path.split('/', 1)
+            else:
+                path = ''
 
-        # check for static pages
-        if True: #path == b'/' or path == b'/index.html' :
-            html_body = ''
+            if api in apis:
+                response = await apis[api](path, params, query, fragment)
+                # if api is a coroutine it will have a send method
+                if hasattr(response, 'send'):
+                    response = await response
+            else:
+                await respondError(writer, 404, 'Unsupported API')
+                return
+
+        # static pages
+        else:
+            path = root + path
             response = 'HTTP/1.0 200 OK\r\nContent-type: text/html\r\n\r\n'
-            response += html_head.format(hostname, 'test page') + html_body + html_tail
+            try:
+                with open(path, 'r') as fd:
+                    response += fd.read()
+            except Exception:
+                await respondError(writer, 404, 'File not Found')
+                return
 
+        # send the response
         try:
             writer.write(response.encode())
 
