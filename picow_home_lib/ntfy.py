@@ -13,7 +13,8 @@ last_warning = ''
 
 async def ntfy(message):
     global last_warning
-    # make sure that we have a NTFY topic
+
+    # make sure that we have a NTFY server and topic
     try:
         ntfy_server = config.get('NTFY', 'server')
         ntfy_topic = config.get('NTFY', 'topic')
