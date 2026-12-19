@@ -13,6 +13,9 @@ HTTP_PORT = 80
 apis = {}
 root = '/data/www/'
 
+def add_api(name, function):
+    apis[name] = function
+
 html_head = """<!DOCTYPE html>
 <html>
     <head> <title>{0}</title> </head>
@@ -125,7 +128,8 @@ async def client_handler(reader, writer):
                 path = ''
 
             if api in apis:
-                response = await apis[api](path, params, query, fragment)
+                f = apis[api]
+                response = f(path, params, query, fragment)
                 # if api is a coroutine it will have a send method
                 if hasattr(response, 'send'):
                     response = await response
