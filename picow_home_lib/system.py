@@ -14,6 +14,7 @@ from picow_home_lib import (
     log_mem,
     timekeeper,
     usb_console,
+    web_server,
     wlan,
 )
 
@@ -84,6 +85,9 @@ async def system():
         # set up telnet
         reg_task(asyncio.create_task(async_telnet.telnet_manager()), 'telnet manager')
 
+        # start the web server
+        reg_task(asyncio.create_task(web_server.server('web server')), 'web server startup')
+
         # apply configuration options to logging
         # TODO - network logging
 
@@ -116,7 +120,10 @@ def _status():
     result      =      ' Tasks               State     Info\n'
     try:
         for p,info in tasks.items():
-            state = 'done' if p.done() else 'active'
+            if hasattr(p, 'done'):
+                state = 'done' if p.done() else 'active'
+            else:
+                state = 'unknown'
             name = info['name']
             exception = info.get('exception', '')
             result += f'{           name:20}{state:9} {exception}\n'

@@ -15,6 +15,7 @@
         ["time.py", "picow_home_lib/time.py"],
         ["picow_home_lib/timekeeper.py", "picow_home_lib/timekeeper.py"],
         ["picow_home_lib/usb_console.py", "picow_home_lib/usb_console.py"],
+        ["picow_home_lib/web_server.py", "picow_home_lib/web_server.py"]
         ["picow_home_lib/wlan.py", "picow_home_lib/wlan.py"]
     ],
     "deps": [
