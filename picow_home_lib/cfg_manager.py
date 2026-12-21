@@ -115,16 +115,16 @@ def _section(*args):
     return response
 
 cmd_list = (
-    (r'config +show', show,
-        'config show                    show the current configuration'),
-    (r'config +save', save,
-        'config save                    save the current configuration to disk'),
-    (r'config +del +(\w+) +(\w+)',_delete,
-        'config del <section> <option>  remove option from the configuration'),
-    (r'config +set +(\w+) +(\w+) +(\S+(?:\s+\S+)*)',_set,
-        'config set <section> <option> <value>     set the option value'),
-    (r'config +section +(add|remove) +(\w+)', _section,
-        'config section add|remove <section>       add or remove a section'),
+    (r'show +config show', show,
+        'show config                    show the current configuration'),
+    (r'save +config', save,
+        'save config                    save the current configuration to disk'),
+    (r'delete +(\w+) +(\w+)',_delete,
+        'delete <section> <option>      remove option from the configuration'),
+    (r'set +(\w+) +(\w+) +(\S+(?:\s+\S+)*)',_set,
+        'set <section> <option> <value> set the option value'),
+    (r'(add|remove) +(\w+)', _section,
+        'add|remove <section>           add or remove a section from the configuration'),
     )
 
 cmd_processor.reg_cmds(None, cmd_list)

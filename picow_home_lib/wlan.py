@@ -181,10 +181,10 @@ def help(*args):
     response += 'Use "config set hostname" to specify the device network name\n'
     return response
 cmd_list = (
-    (r'wifi status', status,
-        'wifi status                    report current wifi status'),
-    (r'wifi scan', scan_ap,
-        'wifi scan                      list available wifi access points and their signal strength'),
-    (r'wifi help', help,
+    (r'show +network', status,
+        'show network                   report current wifi status'),
+    (r'scan +wifi', scan_ap,
+        'scan wifi                      list available wifi access points and their signal strength'),
+    (r'wifi +help', help,
         'wifi help                      wifi subsystem information'),
 )

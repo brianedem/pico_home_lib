@@ -31,6 +31,6 @@ def get_logs():
     return '\n'.join(_memory_buffer) + '\n'
 
 cmd_list = (
-    (r'log show', get_logs,
-        'log show                       display logs'),
+    (r'show +log', get_logs,
+        'show log                       display logs'),
 )

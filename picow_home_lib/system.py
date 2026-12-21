@@ -138,5 +138,6 @@ def _status():
         return result
 
 cmd_list = (
-    (r'system status', _status, 'system status'),
+    (r'show +system ', _status,
+        'show system                    show the system status'),
 )

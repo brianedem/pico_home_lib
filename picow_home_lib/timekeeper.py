@@ -92,10 +92,10 @@ def zones(*args):
     return response
 
 cmd_list = (
-    (r'time status', status,
-        'time status                report current time, last network time synchronization'),
-    (r'time zones', zones,
-        'time zones                 list timezones known to system'),
+    (r'show +time', status,
+        'show time                      report current time, last network time synchronization'),
+    (r'timezones', zones,
+        'timezones                      list timezones known to system'),
 )
 cmd_processor.reg_cmds(None, cmd_list)
 
