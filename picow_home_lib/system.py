@@ -55,6 +55,11 @@ def except_handler(loop, context):
     else:
         log.error(f'task exception: "unknown task" threw: {ex}')
 
+# mechanism to add user-supplied tasks
+user_tasks = []
+def add_user_task(task):
+    user_tasks.append(task)
+
 # start up all of the system tasks
 async def system():
     log_mem.config_logging(root)
@@ -105,7 +110,10 @@ async def system():
         #   background measurements
         #  Mailbox IO monitor
         ##
-        # Determine how applications using this library hook in their tasks
+        # start user tasks
+        for task in user_tasks:
+            _,task_name,_ = str(task).split("'")
+            reg_task(asyncio.create_task(task), task_name)
 
         while True:
             await asyncio.sleep(1)
@@ -138,6 +146,6 @@ def _status():
         return result
 
 cmd_list = (
-    (r'show +system ', _status,
+    (r'show +system', _status,
         'show system                    show the system status'),
 )
