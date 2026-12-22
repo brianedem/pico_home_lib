@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Example Home Library</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 2rem; }
+  </style>
+</head>
+<body>
+  <h1>Example Home Library</h1>
+  <div id="main"></div>
+    <p>This example web page displays the temperature of the on-chip temperature sensor of the processor.</p>
+    <p>Temperature = <span id="temperature"></span>C
+    <br /><span style="padding-left:20px"></span> Min Temp = <span id="temp_low"></span>C, Max Temp = <span id="temp_hi"></span>C
+
+  <script>
+    let data = null;
+
+    async function temperature_refresh() {
+        try {
+            const response = await fetch('api/temperature', {
+                headers: { 'Accept': 'application/json' }
+            });
+            const text = await response.text();
+            console.log(response.status, response.url, text);
+
+            if (!response.ok) throw new Error(`HTTP ${response.status}: ${text}`);
+
+            data = JSON.parse(text);
+            updateUI();
+        } catch (err) {
+            console.error('Temperature refersh failed:', err);
+        } finally {
+            setTimeout(temperature_refresh, 5000);
+        }
+    }
+
+    function updateUI() {
+        if (!data) return;
+
+        document.getElementById("temperature").innerHTML = data.temperature.toFixed(1);
+        document.getElementById("temp_low").innerHTML = data.min_temp.toFixed(1);
+        document.getElementById("temp_hi").innerHTML = data.max_temp.toFixed(1);
+    }
+
+    temperature_refresh()
+
+  </script>
+
+</body>
+</html>
+

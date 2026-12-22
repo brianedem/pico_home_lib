@@ -53,13 +53,22 @@ _UNSAFE_URL_BYTES_TO_REMOVE = ['\t', '\r', '\n']
         # note: I have only seen /path
 #                        |      scheme         |    netloc      |  path   |   query     | fragment |
 _urlparse = re.compile(r'(?:([a-zA-Z0-9+.-]+):)?(?://([^/?#]+))?(/[^?#]*)(?:\?([^#]*))?(?:#(.*))?')
+
+def parse_header(header):
+    headers = {}
+    for line in header.decode().splitlines():
+        if ':' in line:
+            key, value = line.split(':', 1)
+            headers[key.strip().lower()] = value.strip()
+    return headers
+
 async def client_handler(reader, writer):
     log.debug('connection to web server started')
     addr = writer.get_extra_info('peername')
     log.debug(f'Connection from {addr!r}')
 
     task_id = asyncio.current_task()
-    context = system.reg_task(task_id, 'web session')
+    system.reg_task(task_id, 'web session')
 
     try:
         # get the request and verify that it is not too large
@@ -78,18 +87,12 @@ async def client_handler(reader, writer):
             await respondError(writer,400, 'Unable to detect blank line separating header from body')
             return
 
-        # parse header
-        headers = header.splitlines()
-        firstHeaderLine = headers.pop(0)
+        # Separate the request line from the header lines
+        request_line, header_block = header.split(b'\r\n', 1)
         try:
-            (method, url, version) = firstHeaderLine.split()
+            (method, url, version) = request_line.split()
         except ValueError:
             await respondError(writer,400, 'Missing request parameter')
-            return
-
-        # we only handle GET
-        if method != b'GET' :
-            await respondError(writer,405, 'Only GET method supported')		# Method not supported
             return
 
         # process the URL
@@ -109,12 +112,6 @@ async def client_handler(reader, writer):
         # convert None results to empty strings
         scheme, netloc, path, query, fragment = ['' if x is None else x for x in result.groups()]
 
-        # extract parameters from path
-        if ';' in path:
-            path, params = url.split(';', 1)
-        else:
-            params = ''
-
         # remap the default index
         if path == '/':
             path = '/index.html'
@@ -129,16 +126,28 @@ async def client_handler(reader, writer):
 
             if api in apis:
                 f = apis[api]
-                response = f(path, params, query, fragment)
-                # if api is a coroutine it will have a send method
+
+                # assemble the request and header info into a dictionary
+                environ = parse_header(header_block)
+                environ.update({'REQUEST_METHOD': method, 'QUERY_STRING': query, 'PATH_INFO': path})
+
+
+                response = f(environ, body)
+
+                # if api is a coroutine we need to run it
                 if hasattr(response, 'send'):
                     response = await response
+
+                # api returns errors as an integer
+                if isinstance(response, int):
+                    await respondError(writer, response)
+                    return
             else:
                 await respondError(writer, 404, 'Unsupported API')
                 return
 
         # static pages
-        else:
+        elif method == b'GET':
             path = root + path
             response = 'HTTP/1.0 200 OK\r\nContent-type: text/html\r\n\r\n'
             try:
@@ -147,6 +156,10 @@ async def client_handler(reader, writer):
             except Exception:
                 await respondError(writer, 404, 'File not Found')
                 return
+
+        else:
+            await respondError(writer,405, 'Only GET method supported on static files')
+            return
 
         # send the response
         try:
