@@ -1,9 +1,14 @@
 import asyncio
 import json
+import logging
+
+logging.basicConfig(level=logging.INFO)
 
 import machine
 from picow_home_lib import system, web_server
 
+
+# An async task that runs in background polling the temperature
 sensor = machine.ADC(machine.ADC.CORE_TEMP)
 conversion_factor = 3.3/65535
 
@@ -11,7 +16,6 @@ temp_c = None
 max_temp = None
 min_temp = None
 
-# TODO - make this an async task that runs in background polling the temperature
 async def update_temperature():
     global temp_c, max_temp, min_temp
     while True:

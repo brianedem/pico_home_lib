@@ -20,7 +20,6 @@ from picow_home_lib import (
 
 # set up root logger
 root = logging.getLogger()
-root.setLevel(logging.DEBUG)
 
 # set up console handler - MicroPython has populated this
 #console_fmt = logging.Formatter('%(levelname)s:%(name)s:%(message)s')
@@ -62,7 +61,7 @@ def add_user_task(task):
 
 # start up all of the system tasks
 async def system():
-    log_mem.config_logging(root)
+    log_mem.config_logging()
     cmd_processor.reg_cmds(None, cmd_list)
 
     loop = asyncio.get_event_loop()
@@ -91,7 +90,7 @@ async def system():
         reg_task(asyncio.create_task(async_telnet.telnet_manager()), 'telnet manager')
 
         # start the web server
-        reg_task(asyncio.create_task(web_server.server('web server')), 'web server startup')
+        await asyncio.create_task(web_server.start_server())
 
         # apply configuration options to logging
         # TODO - network logging

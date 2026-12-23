@@ -17,7 +17,7 @@ class MemoryLogHandler(logging.Handler):
         if len(_memory_buffer) > self.buffer_size:
             _memory_buffer.pop(0)
 
-def config_logging(root):
+def config_logging():
 
     # set up a logger to a memory buffer
     mem_fmt = logging.Formatter('%(asctime)s %(levelname)-8s:%(name)s:%(message)s')
@@ -25,6 +25,7 @@ def config_logging(root):
     mem_handler.setLevel(logging.DEBUG)
     mem_handler.setFormatter(mem_fmt)
 
+    root = logging.getLogger()
     root.addHandler(mem_handler)
 
 def get_logs():

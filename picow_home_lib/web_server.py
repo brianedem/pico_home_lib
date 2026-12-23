@@ -78,7 +78,6 @@ async def client_handler(reader, writer):
             await respondError(writer, 413)
             return
 
-        print(request)
         # parse the request
         response = ''
         try:
@@ -174,11 +173,11 @@ async def client_handler(reader, writer):
         await writer.wait_closed()
         system.del_task(task_id)
 
-async def server(task_name):
+async def start_server():
     global hostname
     await wlan.network_up.wait()
     hostname = cfg_manager.config.get('SYSTEM', 'hostname', fallback='home_lib_default')
 
-    s = await asyncio.start_server(client_handler, wlan.ip, HTTP_PORT)
-    system.reg_task(s, task_name)
+    server = await asyncio.start_server(client_handler, wlan.ip, HTTP_PORT)
+    system.reg_task(server.task, 'web server')
 
