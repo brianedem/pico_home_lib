@@ -3,7 +3,9 @@
 
 import asyncio
 import gc
+import io
 import logging
+import sys
 
 from picow_home_lib import (
     async_telnet,
@@ -44,15 +46,22 @@ def del_task(task):
     del tasks[task]
 
 def except_handler(loop, context):
-    ex = context['exception']
-    fut = context['future']
-    if fut in tasks:
-        task_info = tasks[fut]
-        name = task_info['name']
-        log.error(f'task exception: {name} threw: {ex}')
-        task_info['exception'] = f'{ex}'
+    buf = io.StringIO()
+    exc = context.get('exception')
+    if exc:
+        fut = context.get('future')
+        if fut in tasks:
+            task_info = tasks[fut]
+            name = task_info['name']
+        else:
+            name = 'unknown'
+
+        print(f'Task {name} threw an exception', file=buf)
+        sys.print_exception(exc, buf)
     else:
-        log.error(f'task exception: "unknown task" threw: {ex}')
+        print('Asyncio error:', context.get('message'), file=buf)
+
+    log.error(buf.getvalue())
 
 # mechanism to add user-supplied tasks
 user_tasks = []
